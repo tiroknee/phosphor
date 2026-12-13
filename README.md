@@ -22,6 +22,27 @@ In **Settings**, press **Tab** to cycle pages or jump directly with **1–3**. U
 
 To reset preferences, choose **System → Restore Defaults**, press **Enter** to review, then **Y** to confirm. **N** or **Escape** cancels. Your location, calendar connection, photos and Hide Titles choice are preserved. See [settings and persistence](PROJECT.md#settings-and-persistence) for defaults and storage.
 
+## Sound Rescue playtest
+
+At the clock press **Space**, type **RESCUE**, then press **Enter**. For a windowed desktop session, run `make build/phosphor` followed by `./build/phosphor --window --no-gpio --rescue`.
+
+Lift off with **W**. Fly west with **A**, east with **D**, and descend with **S**. Hold either **Shift** key while flying horizontally for extra speed and a steeper forward lean. Release the movement keys to coast into a hover. Hold **Space** to lower the basket near a waving swimmer. Release it to reel them in. Sudden changes in speed swing the basket.
+
+With someone on the line, fly at normal speed in one direction for a second before holding **Shift**. The **STEADY** prompt means you can boost in that direction. Boosting too soon or reversing abruptly, even at normal speed, can fling the rider off. Coast to a hover before turning. Watch for the splash and give them a second to resurface at their new spot. You can pick them up again without penalty. Once the **ABOARD** count rises, both boosting and reversing are safe.
+
+Carry up to six people. Fly east above the rooftop, slow down over **H** and descend with **S** to unload. Passengers run to the rooftop shelter one at a time. Each counts as saved when they reach the door. Takeoff unlocks when everyone is safe. Deliver all 18 people to start another round. Free play has no crash or casualty penalties.
+
+Fly west from base to find four solo swimmers and four group rescues. Look for waving arms and watch the prompts below the water.
+
+| Rescue | People | Approach |
+| --- | ---: | --- |
+| Capsized sailboat | 2 | Check the water on both sides of the overturned hull. |
+| Drifting raft | 2 | Center the basket on one rider as the raft drifts by. |
+| Burning fishing boat | 2 | The fire is visual only. Match the basket to the boat’s speed or hover near a turning point. |
+| Sinking ferry | 8 | The ferry sinks over 60 seconds of play from first sight, even offscreen. At 45 seconds the deck goes underwater. Remaining passengers float where they were and can still be rescued. |
+
+**Esc** pauses, **Enter** resumes and a second **Esc** returns to the clock. Losing window focus or leaving the controls idle for a minute also pauses play.
+
 ## Living landscapes
 
 At the clock, press **P** to choose a landscape for preview, then **A** for a 21-second animation preview. Birds cross all three skies. On Lake, a fish jumps about two seconds after you press **A**. Try **6** for night and **W** for weather. **0** returns to live mode.

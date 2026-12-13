@@ -1,5 +1,6 @@
 #pragma once
 #include "lake.hpp"
+#include "rescue.hpp"
 #include "weather.hpp"
 #include "agenda.hpp"
 #include <filesystem>
@@ -109,11 +110,12 @@ struct Settings {
     }
 };
 
-enum Page { Lake, Menu, Weather, Today, Preferences, About };
+enum Page { Lake, Menu, Weather, Today, Preferences, About, Rescue };
 inline constexpr const char* commands[]={"WEATHER","TODAY","SETTINGS","ABOUT"};
 enum Key { Left=256,Right,Up,Down,Enter,Escape,Erase,Tab };
 
 struct UI {
+    rescue::Game game;
     meteo::Report report;
     Agenda agenda;
     std::vector<lake::Color> photo;
@@ -146,7 +148,7 @@ struct UI {
         page=Lake;editing=false;zip.clear();input.clear();unknown=false;offset=0;pick=0;
     }
     bool expire(uint64_t now){
-        if(page==Lake||now-lastKey<uint64_t(idleSeconds[prefs[IdleReturn]])*1000)return false;
+        if(page==Lake||page==Rescue||now-lastKey<uint64_t(idleSeconds[prefs[IdleReturn]])*1000)return false;
         home();
         return true;
     }
@@ -159,6 +161,14 @@ struct UI {
             if(k=='M')moonPreview=!moonPreview;
             if(k=='0'||k==' '){artPreview=-1;moonPreview=false;}
             if(k==' ')page=Menu;
+            return false;
+        }
+        if(page==Rescue){
+            if(k==Escape){
+                if(game.paused)home();
+                else game.pause();
+            }else if(k==Enter)game.paused=false;
+            else game.key(k,true);
             return false;
         }
         resetDone=false;
@@ -203,7 +213,8 @@ struct UI {
                 for(int n=0;n<4;n++)if(string(commands[n]).find(input)==0)pick=n;
             }
             if(k==Enter){
-                if(!input.empty()&&input!=commands[pick])unknown=true;
+                if(input=="RESCUE"){page=Rescue;game=rescue::Game{};}
+                else if(!input.empty()&&input!=commands[pick])unknown=true;
                 else {page=Page(Weather+pick);scroll=row=offset=0;}
                 input.clear();
             }
@@ -572,7 +583,8 @@ struct Screen:lake::Frame {
         auto& p=ui.prefs;
         double hour=local.tm_hour+local.tm_min/60.;
         if(!preview&&!ui.report.city.empty())hour=ui.report.daylight(local).scene(local.tm_hour*60+local.tm_min);
-        if(ui.page==Lake){
+        if(ui.page==Rescue)rescue::draw(*this,ui.game);
+        else if(ui.page==Lake){
             int scene=ui.scene(now);
             auto photo=scene==lake::Photos&&!ui.photo.empty()&&!preview&&!weatherPreview?&ui.photo:nullptr;
             double phase=(bool(p[Moon])!=ui.moonPreview)?lake::lunarAngle(now):0;
