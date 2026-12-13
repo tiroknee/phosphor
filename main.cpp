@@ -1,5 +1,5 @@
 #include <SDL3/SDL.h>
-#include "lake.hpp"
+#include "lakeside.hpp"
 #include "motion.hpp"
 #include <charconv>
 #include <stdexcept>
@@ -7,7 +7,7 @@
 #include <string_view>
 
 struct Options {
-    int pin=17,idle=300,seconds=0,preview=0;
+    int pin=17,idle=0,seconds=0,preview=0;
     bool low=false,window=false,scan=true,glow=true,grid=false,simulate=false;
     Options(int argc,char** argv){
         for(int i=1;i<argc;i++){
@@ -77,10 +77,14 @@ void run(Options o){
     SDL_HideCursor();
     int keyboards=0;
     SDL_free(SDL_GetKeyboards(&keyboards));
-    SDL_Log("PHOSPHOR 0.1 driver=%s renderer=%s keyboards=%d",driver,SDL_GetRendererName(r),keyboards);
+    SDL_Log("PHOSPHOR 0.2 driver=%s renderer=%s keyboards=%d",driver,SDL_GetRendererName(r),keyboards);
     Motion sensor(o.simulate?-1:o.pin,o.low);
     Wake wake;
-    lake::Frame frame;
+    lakeside::Screen frame;
+    lakeside::UI ui;
+    auto file=lakeside::preferences();
+    if(ui.prefs.load(file))SDL_Log("Preferences loaded");
+    else SDL_Log("Using default preferences");
     auto start=SDL_GetTicks();
     int lastMinute=-1,oldSignal=-1;
     bool dirty=true,dim=false,blink=false,quit=false;
@@ -94,23 +98,50 @@ void run(Options o){
             if(e.type==SDL_EVENT_WINDOW_EXPOSED||e.type==SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)dirty=true;
             if(e.type!=SDL_EVENT_KEY_DOWN)continue;
             key=true;
-            if(e.key.key==SDLK_ESCAPE){quit=true;continue;}
-            if(dim||e.key.repeat)continue;
-            if(e.key.key==SDLK_G)o.grid=!o.grid;
-            if(e.key.key>=SDLK_0&&e.key.key<=SDLK_0+lake::previewCount){
-                o.preview=e.key.key-SDLK_0;
-                o.grid=false;
-                lastMinute=-1;
+            if(e.key.repeat)continue;
+            auto code=e.key.key;
+            if(dim&&code!=SDLK_ESCAPE)continue;
+            if(ui.page==lakeside::Lake){
+                if(code==SDLK_ESCAPE){quit=true;continue;}
+                if(code==SDLK_G)o.grid=!o.grid;
+                if(code>=SDLK_0&&code<=SDLK_0+lake::previewCount){
+                    o.preview=code-SDLK_0;
+                    o.grid=false;
+                }
+                if(code==SDLK_SPACE){o.grid=false;o.preview=0;}
             }
+            int action=0;
+            if(code>=SDLK_A&&code<=SDLK_Z)action='A'+int(code-SDLK_A);
+            switch(code){
+                case SDLK_SPACE:action=' ';break;
+                case SDLK_ESCAPE:action=lakeside::Escape;break;
+                case SDLK_UP:action=lakeside::Up;break;
+                case SDLK_DOWN:action=lakeside::Down;break;
+                case SDLK_LEFT:action=lakeside::Left;break;
+                case SDLK_RIGHT:action=lakeside::Right;break;
+                case SDLK_RETURN:case SDLK_KP_ENTER:action=lakeside::Enter;break;
+                case SDLK_BACKSPACE:action=lakeside::Erase;break;
+            }
+            if(ui.press(action,now)){
+                ui.saveFailed=!ui.prefs.save(file);
+                if(ui.saveFailed)SDL_Log("Could not save preferences");
+            }
+            lastMinute=-1;
             dirty=true;
         }
         if(quit)break;
-        Signal state=o.simulate?Signal::idle:sensor.read();
+        if(ui.expire(now)){
+            lastMinute=-1;
+            SDL_Log("Idle return to Night Lake");
+        }
+        Signal state=!ui.prefs[lakeside::MotionOn]?Signal::missing:
+                     o.simulate?Signal::idle:sensor.read();
         if(int(state)!=oldSignal){
             SDL_Log("BCM %d %s",o.pin,state==Signal::missing?"unavailable, keeping clock bright":state==Signal::active?"active":"idle");
             oldSignal=int(state);
         }
-        bool nextDim=wake.dim(now,uint64_t(o.idle)*1000,state,key);
+        int timeout=o.idle?o.idle:60*lakeside::dimMinutes[ui.prefs[lakeside::DimAfter]];
+        bool nextDim=wake.dim(now,uint64_t(timeout)*1000,state,key)&&ui.page==lakeside::Lake;
         if(dim!=nextDim){
             dim=nextDim;dirty=true;
             SDL_Log("Display %s at %llu ms",dim?"dim":"awake",(unsigned long long)now);
@@ -120,12 +151,17 @@ void run(Options o){
         int minute=local.tm_yday*1440+local.tm_hour*60+local.tm_min;
         if(lastMinute!=minute){
             local=lake::sceneTime(local,o.preview);
-            if(lastMinute<0)SDL_Log("Scene %d at %02d:%02d",o.preview,local.tm_hour,local.tm_min);
-            frame.draw(local,o.scan,o.glow);
+            static int loggedPage=-1,loggedScene=-1;
+            if(loggedPage!=ui.page||loggedScene!=o.preview){
+                SDL_Log("Page %s scene %d",ui.page==lakeside::Lake?"LAKE":ui.page==lakeside::Menu?"MENU":
+                        lakeside::commands[ui.page-lakeside::Weather],o.preview);
+                loggedPage=ui.page;loggedScene=o.preview;
+            }
+            frame.render(local,ui,o.scan,o.glow);
             check(SDL_UpdateTexture(tex,nullptr,frame.pixels.data(),lake::W*4));
             lastMinute=minute;dirty=true;
         }
-        bool cursor=!dim&&!o.grid&&now%1200<750;
+        bool cursor=!dim&&!o.grid&&ui.page<=lakeside::Menu&&now%1200<750;
         if(cursor!=blink){blink=cursor;dirty=true;}
         if(dirty){
             int w,h;
@@ -137,12 +173,16 @@ void run(Options o){
                 float scale=std::min(w/640.f,h/360.f);
                 if(scale>=1)scale=std::floor(scale);
                 SDL_FRect dest{(w-640*scale)/2,(h-360*scale)/2,640*scale,360*scale};
-                Uint8 level=dim?64:255;
+                Uint8 level=ui.level(dim);
                 check(SDL_SetTextureColorMod(tex,level,level,level));
                 check(SDL_RenderTexture(r,tex,nullptr,&dest));
                 if(blink){
-                    SDL_FRect block{dest.x+44*scale,dest.y+328*scale,10*scale,14*scale};
-                    check(SDL_SetRenderDrawColor(r,137,255,173,255));
+                    int x=ui.page==lakeside::Lake?44:54+12*int(ui.input.size());
+                    int y=ui.page==lakeside::Lake?328:121;
+                    SDL_FRect block{dest.x+x*scale,dest.y+y*scale,10*scale,14*scale};
+                    auto color=lakeside::phosphor(ui.prefs[lakeside::Tone]);
+                    auto channel=[&](int shift){return Uint8(((color>>shift)&255)*level/255);};
+                    check(SDL_SetRenderDrawColor(r,channel(16),channel(8),channel(0),255));
                     check(SDL_RenderFillRect(r,&block));
                 }
             }
@@ -166,4 +206,5 @@ int main(int argc,char** argv){
     try{run(Options(argc,argv));}
     catch(const std::exception& ex){std::cerr<<ex.what()<<std::endl;SDL_Quit();return 1;}
     SDL_Quit();
+    return 0;
 }

@@ -1,9 +1,11 @@
+#include "test_ui.hpp"
 #include "motion.hpp"
 #include "lake.hpp"
 #include <cassert>
 #include <fstream>
 #include <iostream>
 int main(){
+    testUI();
     lake::Frame f;
     Wake wake;
     assert(!wake.dim(299999,300000,Signal::idle,false));
