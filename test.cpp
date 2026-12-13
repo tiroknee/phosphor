@@ -1,3 +1,4 @@
+#include "test_scenery.hpp"
 #include "test_effects.hpp"
 #include "test_weather.hpp"
 #include "test_ui.hpp"
@@ -7,7 +8,7 @@
 #include <fstream>
 #include <iostream>
 int main(){
-    testUI();
+    testUI();testScenery();
     testWeather();
     testEffects();
     lake::Frame f;

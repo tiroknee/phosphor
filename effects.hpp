@@ -113,7 +113,7 @@ class Layer {
             x=next;
         }
     }
-    void precipitation(const Air& a,double t){
+    void precipitation(const Air& a,double t,int rippleStart){
         uint32_t seed=12345;
         auto random=[&](){seed=seed*1664525u+1013904223u;return (seed>>8)/16777216.;};
         for(int i=0;i<a.count;i++){
@@ -138,7 +138,7 @@ class Layer {
         }
         if(a.sky==Rain||a.sky==Storm){
             for(int i=0;i<16;i++){
-                double f=t*1.7+random(),y=275+random()*51;
+                double f=t*1.7+random(),y=rippleStart+random()*(326-rippleStart);
                 int x=320+int((random()-.5)*(420-5*(y-275)));
                 f-=int(f);
                 int radius=1+int(f*8);
@@ -155,7 +155,7 @@ public:
         if(a.sky==Fog)fog(a,t);
         else if(a.sky!=Clear)clouds(a,t);
         if(a.sky==Storm)bolt(t);
-        if(a.count)precipitation(a,t);
+        if(a.count)precipitation(a,t,base.rippleStart);
         if(preview){
             auto& badge=result;
             badge.box(214,318,212,32,.86,lake::bg);
