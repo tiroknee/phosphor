@@ -1,0 +1,6 @@
+/build/
+*.txt
+/HARDWARE.md
+.DS_Store
+.env
+.env.*
