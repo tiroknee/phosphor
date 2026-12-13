@@ -4,7 +4,7 @@ A landscape picture frame beside an Apple II doubles as a keyboard-driven comput
 
 ## Lake clock
 
-PHOSPHOR 0.8 uses a [systemd user service](README.md#standalone-pi) on the Pi. The console remains available for maintenance. Press Space at the clock to open [Lakeside](#lakeside-08).
+PHOSPHOR 0.9 uses a [systemd user service](README.md#standalone-pi) on the Pi. The console remains available for maintenance. Press Space at the clock to open [Lakeside](#lakeside-08).
 
 The sun rises gold over the left ridge, passes above the clock near solar noon and sets orange on the right. The reflection follows its horizontal position. The sun follows a smooth parabolic arc behind the clock digits. Live time follows the configured daylight interval. Keys 1–6 keep fixed reference scenes. At night, only stars light the sky. The default sky is moonless. The optional moon has no reflection.
 
@@ -28,7 +28,7 @@ The sun rises gold over the left ridge, passes above the clock near solar noon a
 
 When sleeping or dimmed, the first ordinary key wakes the display. Ctrl+C still exits. By default, the sensor keeps the clock bright for five minutes after activity. If the input is unavailable, the clock stays bright. Sleep requests HDMI standby through SDL’s DRM descriptor. Dim reduces pixel brightness.
 
-Build with C++17, pkg-config and SDL3. Use Python 3.9+ for the weather helper and tests. Run these commands in the Pi project directory after stopping the service with `systemctl --user stop phosphor`. Include libdrm development headers for HDMI standby.
+Build with C++17, pkg-config and SDL3. Use Python 3.9+ for the weather helper and tests. Run these commands in the Pi project directory after stopping the service with `systemctl --user stop phosphor`. Include libdrm development headers for HDMI standby and libsystemd development headers for the service watchdog.
 
 ```sh
 cd ~/phosphor
@@ -73,7 +73,7 @@ On the Pi, a timed idle simulation changed HDMI DPMS to Off and the display cont
 2. Show local time and date with a large green pixel clock, dark background and generous margins. Check readability from across the room. Preview dawn, morning, noon, afternoon, dusk and night without changing the Pi clock. Check that the time and date stay readable in each scene.
 3. Use motion on BCM 17 to restore the clock from standby. Start with a configurable five-minute quiet interval. Keep the clock bright while motion is active. Keyboard activity also resets the dim timer. If the sensor is unavailable, keep the clock visible. Test repeated motion, quiet periods and keyboard wake.
 
-## Lakeside 0.8
+## Lakeside 0.9
 
 Space opens the Lakeside prompt over Lake. Keep the clock in the header. Show four selections in this order.
 
@@ -200,6 +200,8 @@ The goal for 1.0 is a frame that reads clearly across the room, rewards a closer
 **Ready when** someone can use the physical keyboard to change scenes, adjust brightness, hide titles, cancel a reset and return to the clock without a manual.
 
 ### 0.9 — Unattended operation
+
+[Monitoring](README.md#stability-monitoring) records five-minute health samples and daily reports on the Pi. An isolated Pi instance using the SDL dummy display recovered from a simulated freeze (six-second test watchdog) and a forced process kill. Production uses 30 seconds. Check physical wakes and keyboard responsiveness separately. Keep intentional interruption tests outside the continuous week.
 
 - Freeze features and run the Pi for a full week. Record crashes, memory growth, input lag and missed wakes.
 - Test cold power-up with and without Wi-Fi, clock correction after reconnect, stale data and recovery. Check an empty photo folder and an unreadable image.

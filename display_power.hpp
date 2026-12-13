@@ -1,4 +1,5 @@
 #pragma once
+#include "health.hpp"
 #include <SDL3/SDL.h>
 #ifdef PHOSPHOR_DRM
 #include <xf86drmMode.h>
@@ -58,9 +59,13 @@ public:
         if(drmModeConnectorSetProperty(fd,connector,property,
               requested?DRM_MODE_DPMS_OFF:DRM_MODE_DPMS_ON)!=0){
             if(requested){
+                health::record("standby_error");
                 SDL_Log("HDMI standby failed, using dim");
                 property=0;
-            }else SDL_Log("HDMI wake failed");
+            }else{
+                health::record("wake_error");
+                SDL_Log("HDMI wake failed");
+            }
             return asleep;
         }
         asleep=requested;

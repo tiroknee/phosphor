@@ -1,0 +1,9 @@
+[Unit]
+Description=Sample PHOSPHOR health and update daily reports
+
+[Service]
+Type=oneshot
+StateDirectory=phosphor-health
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 %h/phosphor/health.py sample

@@ -1,4 +1,5 @@
 #pragma once
+#include "health.hpp"
 #include "lakeside.hpp"
 #include <SDL3/SDL.h>
 
@@ -56,6 +57,7 @@ public:
             }
             ui.agenda.updating=false;
             ui.agenda.failed=status!=0||!reload(ui);
+            health::record(ui.agenda.failed?"calendar_error":"calendar_ok",status);
             next=now+(ui.agenda.failed?300000:600000);
             return true;
         }
@@ -68,6 +70,7 @@ public:
         ui.agenda.updating=process!=nullptr;
         started=now;
         if(!process){
+            health::record("calendar_spawn_error");
             ui.agenda.failed=true;
             next=now+300000;
         }

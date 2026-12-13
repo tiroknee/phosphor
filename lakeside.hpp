@@ -597,7 +597,7 @@ struct Screen:lake::Frame {
                 if(ui.page==Preferences)settings(ui);
                 if(ui.page==About){
                     text("PHOSPHOR",320,102,5,1,true);
-                    text("VER. 0.8",320,152,2,.85,true);
+                    text("VER. 0.9",320,152,2,.85,true);
                     text("(C) 1982 IROKNEE",320,210,2,.9,true);
                     text("ALL RIGHTS RESERVED",320,235,2,.85,true);
                 }

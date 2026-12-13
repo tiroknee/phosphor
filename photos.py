@@ -34,4 +34,4 @@ if __name__ == "__main__":
         index, rgb = item
         sys.stdout.buffer.write(index.to_bytes(4, "big")+rgb)
     except Exception:
-        sys.exit(1)
+        sys.exit("Photo decoding failed. Check album access and image format.")
