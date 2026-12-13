@@ -1,5 +1,6 @@
 #include <SDL3/SDL.h>
 #include "weather_worker.hpp"
+#include "agenda_worker.hpp"
 #include "motion.hpp"
 #include "effects.hpp"
 #include <charconv>
@@ -79,12 +80,13 @@ void run(Options o){
     SDL_HideCursor();
     int keyboards=0;
     SDL_free(SDL_GetKeyboards(&keyboards));
-    SDL_Log("PHOSPHOR 0.3 driver=%s renderer=%s keyboards=%d",driver,SDL_GetRendererName(r),keyboards);
+    SDL_Log("PHOSPHOR 0.4 driver=%s renderer=%s keyboards=%d",driver,SDL_GetRendererName(r),keyboards);
     Motion sensor(o.simulate?-1:o.pin,o.low);
     Wake wake;
     lakeside::Screen frame;
     lakeside::UI ui;
     lakeside::WeatherWorker weather(ui);
+    lakeside::AgendaWorker calendar;
     auto file=lakeside::preferences();
     if(ui.prefs.load(file))SDL_Log("Preferences loaded");
     else SDL_Log("Using default preferences");
@@ -143,6 +145,7 @@ void run(Options o){
         }
         if(quit)break;
         if(weather.poll(ui,now))lastMinute=-1;
+        if(calendar.poll(ui,now))lastMinute=-1;
         if(ui.expire(now)){
             lastMinute=-1;
             SDL_Log("Idle return to Night Lake");
@@ -173,7 +176,7 @@ void run(Options o){
                         lakeside::commands[ui.page-lakeside::Weather],o.preview);
                 loggedPage=ui.page;loggedScene=o.preview;
             }
-            frame.render(local,ui,o.scan,o.glow,o.preview!=0,air.cover,wall);
+            frame.render(local,ui,o.scan,o.glow,o.preview!=0,air.cover,wall,o.sky!=0);
             lastMinute=minute;
             previousCover=air.cover;
         }

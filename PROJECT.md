@@ -4,7 +4,7 @@ A landscape picture frame beside an Apple II doubles as a keyboard-driven comput
 
 ## Night Lake clock
 
-PHOSPHOR 0.3 runs manually on the Pi. Boot still opens the console. Press Space at the clock to open [Lakeside](#lakeside-03).
+PHOSPHOR 0.4 runs manually on the Pi. Boot still opens the console. Press Space at the clock to open [Lakeside](#lakeside-04).
 
 The sun rises gold over the left ridge, passes above the clock near solar noon and sets orange on the right. The reflection follows its horizontal position. The sun follows a smooth parabolic arc behind the clock digits. Live time follows the configured daylight interval. Keys 1–6 keep fixed reference scenes. At night, only stars light the sky. Keep the lake ripples without a moon reflection.
 
@@ -67,18 +67,28 @@ The Pi build ran on SDL3 with KMSDRM and the OpenGL renderer at 1280×720 and 60
 2. Show local time and date with a large green pixel clock, dark background and generous margins. Check readability from across the room. Preview dawn, morning, noon, afternoon, dusk and night without changing the Pi clock. Check that the time and date stay readable in each scene.
 3. Use motion on BCM 17 to restore the clock from a dim state. Start with a configurable five-minute quiet interval. Keep the clock bright while motion is active. Keyboard activity also resets the dim timer. If the sensor is unavailable, keep the clock visible. Test repeated motion, quiet periods and keyboard wake. Dimming applies to the rendered image only.
 
-## Lakeside 0.3
+## Lakeside 0.4
 
 Space opens the Lakeside prompt over Night Lake. Keep the clock in the header. Show four selections in this order.
 
 | Selection | Action |
 | --- | --- |
 | WEATHER | Show current conditions, wind, three forecast days, sunrise, sunset and data age. |
-| TODAY | Open the current day’s agenda with sample events. Left and Right browse adjacent days. T returns to today. |
+| TODAY | Open the current day’s agenda from Google Calendar. Left and Right browse days. Up and Down scroll. T returns to today. R refreshes. |
 | SETTINGS | Adjust display preferences and weather units. Imperial uses °F and mph. Metric uses °C and km/h. Apply the choice to current conditions and all forecast temperatures. |
 | ABOUT | Show PHOSPHOR, the version and the fictional (C) 1982 IROKNEE copyright line. Omit platform details. |
 
 Arrow keys select a command. Enter opens it. Typing its name and pressing Enter does the same. Escape returns from a page to Lakeside. Press Escape again to return to Night Lake. Holding Escape moves only one level.
+
+## Today
+
+[Connect one Google Calendar](README.md#google-calendar) with a private, read-only iCal address. The Pi fetches the feed in a separate process every ten minutes and retries failures after five minutes. The feed must fit in 8 MiB. Press R to request an immediate refresh. Repeated requests during a sync share the same update. The footer shows SYNCING, JUST SYNCED or the age of the last successful sync. A failed refresh keeps the last good agenda and shows its age. Dates outside the stored range are labeled separately from empty days.
+
+The helper expands recurring appointments from seven days ago through 31 days ahead. Timed events use the clock zone. All-day dates stay on their calendar day. Overnight entries show CONTINUED on subsequent days. Three rows fit at once. The visible range appears under the appointments on busy days. NEXT marks the earliest upcoming timed appointment. Finished appointments dim at their end time. All-day events stay bright until the day ends.
+
+Next on clock is opt-in. It shows the next timed appointment in the synced range with a date for later days. The readout hides during scene and weather previews, after a failed sync and when the cache reaches 20 minutes old.
+
+The private address (`google.ical`) and minimal cache (`agenda`) live beside the preferences with owner-only file permissions. The cache holds dates, minutes, start and end timestamps and up to 28 display characters per title, plus sync metadata. Full calendar responses stay in memory. By default, titles appear only on TODAY.
 
 ## Weather and daylight
 
@@ -116,6 +126,7 @@ Use Up and Down to select a row. Left and Right adjust the value. Enter cycles f
 | Motion | On | Off ignores the sensor and disables automatic dimming. Missing GPIO also prevents automatic dimming. |
 | Dim after | 5 minutes | 1, 5, 10, 15 or 30 minutes since the last key or motion. Applies to the clock only. |
 | Idle return | 2 minutes | 30 seconds, 1, 2 or 5 minutes since the last key. Motion never extends a Lakeside session. |
+| Next on clock | Off | Show the next timed appointment and title on Night Lake. Existing settings upgrade with this off. |
 | Location | Unset | US ZIP entry. Lookup requires a connection. |
 
 The command-line flags `--no-scan`, `--no-glow`, `--no-gpio` and `--idle` override the corresponding saved behavior for that run. The first ordinary key when dimmed wakes the clock only. A second Space opens the menu.
@@ -132,7 +143,8 @@ The command-line flags `--no-scan`, `--no-glow`, `--no-gpio` and `--idle` overri
 
 ### Data and interaction
 
-- [ ] Connect Today to a user-selected calendar. Handle all-day events, time zones, empty days, scrolling on busy days and offline access. Keep credentials and personal content local.
+- [x] Verify a live Google Calendar on the Pi and pick up a newly added invite.
+- [ ] Consider multiple calendars, hidden titles and OAuth for accounts without a private iCal address.
 - [ ] Rotate personal photographs and original pixel scenes.
 - [ ] Add an original game behind a secret command. Pause on keyboard inactivity and keep motion from interrupting play.
 
