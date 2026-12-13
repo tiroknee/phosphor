@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <ctime>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace lake {
@@ -65,7 +66,7 @@ struct Frame {
     }
 
     void text(const std::string& str,int x,int y,int z,double a=1,bool center=false,Color col=ink,int space=1){
-        static const std::string chars="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:>-. /";
+        static constexpr std::string_view chars="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:>-. /~%()";
         static constexpr uint64_t glyph[]={
 0x0e11131519110eULL, 0x040c040404040eULL, 0x0e11010204081fULL, 0x1e01010e01011eULL,
 0x02060a121f0202ULL, 0x1f10101e01011eULL, 0x0e10101e11110eULL, 0x1f010204080808ULL,
@@ -77,12 +78,15 @@ struct Frame {
 0x0f10100e01011eULL, 0x1f040404040404ULL, 0x1111111111110eULL, 0x11111111110a04ULL,
 0x1111111515150aULL, 0x11110a040a1111ULL, 0x11110a04040404ULL, 0x1f01020408101fULL,
 0x00040000000400ULL, 0x00100804081000ULL, 0x0000001f000000ULL, 0x00000000000004ULL,
-0x0ULL, 0x01010204081010ULL,         };
+0x0ULL, 0x01010204081010ULL, 0x0c120c00000000ULL, 0x19190204081313ULL,
+0x02040808080402ULL, 0x08040202020408ULL,
+        };
+        static_assert(sizeof(glyph)/sizeof(*glyph)==chars.size());
         int step=(5+space)*z;
         if(center)x-=(int(str.size())*step-space*z)/2;
         for(char ch:str){
             auto n=chars.find(ch);
-            if(n!=std::string::npos)
+            if(n!=std::string_view::npos)
                 for(int r=0;r<7;r++)for(int b=0;b<5;b++)
                     if((glyph[n]>>((6-r)*8+4-b))&1)box(x+b*z,y+r*z,z,z,a,col);
             x+=step;
@@ -205,13 +209,13 @@ struct Frame {
             pixels[i]=out;
         }
     }
-    void draw(std::tm local,bool scan=true,bool glow=true){
+    void draw(std::tm local,bool scan=true,bool glow=true,bool military=false){
         std::fill(pixels.begin(),pixels.end(),bg);
         const double hour=local.tm_hour+local.tm_min/60.;
         landscape(hour);
         char date[48],clock[8];
         strftime(date,sizeof date,"%A  %d %b",&local);
-        strftime(clock,sizeof clock,"%I:%M",&local);
+        strftime(clock,sizeof clock,military?"%H:%M":"%I:%M",&local);
         for(char& ch:date){if(!ch)break;if(ch>='a'&&ch<='z')ch-=32;}
         text(date,321,171,2,.92,true,bg,2);
         // Outline only the strokes, leaving the sun visible between them.
@@ -221,10 +225,10 @@ struct Frame {
                 text(clock,310+dx,51+dy,13,1,true,bg);
             }
             for(int dx:{-1,1})for(int dy:{-1,1})
-                text(local.tm_hour<12?"AM":"PM",508+dx,128+dy,2,1,false,bg);
+                if(!military)text(local.tm_hour<12?"AM":"PM",508+dx,128+dy,2,1,false,bg);
         }
         text(clock,310,51,13,1,true);
-        text(local.tm_hour<12?"AM":"PM",508,128,2,.85);
+        if(!military)text(local.tm_hour<12?"AM":"PM",508,128,2,.85);
         text(date,320,169,2,.98,true,ink,2);
         text(">",28,328,2);
         if(glow)bloom();

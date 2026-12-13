@@ -2,9 +2,9 @@
 
 A landscape picture frame beside an Apple II doubles as a keyboard-driven computer. From across the room it should feel calm and legible. Up close, a blinking prompt invites exploration. The visual reference is early home computing, with modern data, color and interaction.
 
-## Night Lake 0.1
+## Night Lake clock
 
-The first build runs manually on the Pi. Boot still opens the console. The blinking cursor is visual only in this version.
+PHOSPHOR 0.2 runs manually on the Pi. Boot still opens the console. Press Space at the clock to open [Lakeside](#lakeside-02).
 
 The sun rises gold over the left ridge at 06:00, passes above the clock at noon and sets orange on the right at 18:00. The reflection follows its horizontal position. The sun follows a smooth parabolic arc behind the clock digits using fixed local hours. At night, only stars light the sky. Keep the lake ripples without a moon reflection.
 
@@ -18,9 +18,10 @@ The sun rises gold over the left ridge at 06:00, passes above the clock at noon 
 | 6 | Night at 23:00 |
 | 0 | Return to live local time |
 | G | Toggle the border and circle test |
-| Escape | Exit to the console |
+| Space | Open Lakeside and resume live time |
+| Escape | Exit to the console from the clock |
 
-When dimmed, the first ordinary key wakes the display. Escape always exits. The sensor keeps the clock bright for five minutes after activity. If the input is unavailable, the clock stays bright. Dimming changes pixels only.
+When dimmed, the first ordinary key wakes the display. Escape at the clock exits. By default, the sensor keeps the clock bright for five minutes after activity. If the input is unavailable, the clock stays bright. Dimming changes pixels only.
 
 Build with C++17, pkg-config and SDL3. Run these commands in the Pi project directory after exiting any running copy.
 
@@ -49,34 +50,75 @@ To collect a display inventory, run `sh pi-display.sh` on the Pi. Run `python3 -
 
 ## Motion input
 
-Use **BCM 17, active high** as the provisional default for the sensor installed for MagicMirror². Keep the pin and polarity configurable. Only BCM 17 changed across the 28 sampled inputs. Proceed with the clock and motion wake now. The empty-room check can wait.
+Use **BCM 17, active high** as the provisional default for the sensor installed for MagicMirror². Keep the pin and polarity configurable. Only BCM 17 changed across the 28 sampled inputs. A controlled empty-room test remains pending.
 
 The local hardware log (`HARDWARE.md`, excluded from Git) contains wiring observations, display modes and connection commands.
 
-## Pi 3 implementation plan
+## Pi 3 rendering
 
-Start with **Night lake** as the 720p clock screen. Keep the lake, mountains and pines fixed. Vary sky color, sunlight, stars and reflections gradually with local time. Use 06:00 dawn and 18:00 dusk as initial design estimates. Update lighting once per minute, independently of motion dimming. On wake, show the current scene. Redraw on changes and measure CPU usage and input latency on the Pi before adding glow, animations or photo transitions. Keep sensor input separate from rendering so the Mac build can simulate motion.
+Night Lake keeps the terrain fixed and varies sky color, sunlight, stars and reflections with local time. The display updates lighting once per minute, independently of motion dimming. On wake, the current scene is already rendered.
 
 The Pi build ran on SDL3 with KMSDRM and the OpenGL renderer at 1280×720 and 60 Hz. No startup service is installed.
 
-## First wall test — offline clock and motion wake
+## Wall test — offline clock and motion wake
 
 1. Launch a fullscreen test from the Pi console. Log the selected driver, renderer, actual pixel dimensions and refresh rate. Draw a one-pixel border and circles to check cropping and aspect ratio. Escape should restore the console.
 2. Show local time and date with a large green pixel clock, dark background and generous margins. Check readability from across the room. Preview dawn, morning, noon, afternoon, dusk and night without changing the Pi clock. Check that the time and date stay readable in each scene.
 3. Use motion on BCM 17 to restore the clock from a dim state. Start with a configurable five-minute quiet interval. Keep the clock bright while motion is active. Keyboard activity also resets the dim timer. If the sensor is unavailable, keep the clock visible. Test repeated motion, quiet periods and keyboard wake. Dimming applies to the rendered image only.
 
-## Later keyboard features
+## Lakeside 0.2
 
-1. Press Space to reveal a prompt. Support HELP, arrow-key selection, Enter to open and Escape to return. After a configurable idle interval, return to the clock. Verify that the wake key never triggers a command. Motion must never open the prompt, interrupt a game or extend a keyboard session.
-2. Hide an original keyboard game behind a secret command. For example, steer a firefly between stars with the arrow keys. Escape returns to the frame. Pause play on idle.
+Space opens the Lakeside prompt over Night Lake. Keep the clock in the header. Show four selections in this order.
 
-## Next iterations
+| Selection | Action |
+| --- | --- |
+| WEATHER | Show sample conditions, wind and a three-day forecast. |
+| TODAY | Open the current day’s agenda with sample events. Left and Right browse adjacent days. T returns to today. |
+| SETTINGS | Adjust display preferences and weather units. Imperial uses °F and mph. Metric uses °C and km/h. Apply the choice to current conditions and all forecast temperatures. |
+| ABOUT | Show PHOSPHOR, the version and the fictional (C) 1982 IROKNEE copyright line. Omit platform details. |
 
-- Replace fixed dawn and dusk times with local sunrise and sunset calculated offline from the date and a configured location. Keep the fixed schedule as a fallback.
-- Let weather influence the lake scene through clouds, rain or snow. When data is unavailable or stale, fall back to the time-based scene.
-- Add weather and calendar panels one at a time. Fetch asynchronously, cache the last successful response and show its age when offline. The clock should always work.
-- Rotate personal photographs and original pixel scenes. Try amber and paperwhite palettes and a dim evening setting.
-- Keep credentials, SSH details and personal content local. Use a private GitHub repository for source history.
-- Develop on the Mac with a window matching the panel aspect ratio. Test on the Pi over the local network. Once manual startup and exit work, configure systemd and verify a cold boot, network loss and recovery.
+Arrow keys select a command. Enter opens it. Typing its name and pressing Enter does the same. Escape returns from a page to Lakeside. Press Escape again to return to Night Lake. Holding Escape moves only one level.
 
-Next, check readability and cropping on the wall, physical key response, and wake after five minutes of quiet. Keep boot integration separate until these pass.
+## Settings and persistence
+
+Use Up and Down to select a row. Left and Right adjust the value. Enter cycles forward. Changes take effect immediately and save locally to `$XDG_CONFIG_HOME/phosphor/settings`, falling back to `~/.config/phosphor/settings`. A missing or invalid file loads defaults. A write failure shows SAVE FAILED and leaves edits active for this session.
+
+| Setting | Default | Choices and behavior |
+| --- | --- | --- |
+| Units | Imperial | Imperial (°F, mph) or Metric (°C, km/h) for Weather |
+| Phosphor | Green | Green preserves the landscape colors. Amber and Paperwhite tint the whole display. |
+| Clock | 12 hour | 12 or 24 hours, including Today appointments |
+| Scanlines | On | On or off |
+| Glow | On | On or off |
+| Brightness | 100% | 0–100% in 10% steps. Changes pixel intensity. Lakeside stays at least 30% bright so Space can recover a dark clock. |
+| Motion | On | Off ignores the sensor and disables automatic dimming. Missing GPIO also prevents automatic dimming. |
+| Dim after | 5 minutes | 1, 5, 10, 15 or 30 minutes since the last key or motion. Applies to the clock only. |
+| Idle return | 2 minutes | 30 seconds, 1, 2 or 5 minutes since the last key. Motion never extends a Lakeside session. |
+
+The command-line flags `--no-scan`, `--no-glow`, `--no-gpio` and `--idle` override the corresponding saved behavior for that run. The first ordinary key when dimmed wakes the clock only. A second Space opens the menu.
+
+## Follow-up backlog
+
+### Settings and display
+
+- [ ] Location by city or ZIP code. Store coordinates and time zone locally for weather and offline sunrise calculations.
+- [ ] Night mode with scheduled evening brightness and automatic morning recovery, independent of motion dimming.
+- [ ] Screen protection with small periodic pixel shifts. Test the edges for clipping at 720p and 1080p.
+- [ ] Restore defaults with confirmation. Reset preferences while preserving personal data and calendar connections.
+- [ ] Week start on Sunday or Monday if a multi-day view returns. Keep Today as the default.
+- [ ] Evaluate monitor power management separately from software brightness.
+
+### Data and interaction
+
+- [ ] Replace the sample forecast with live weather. Fetch asynchronously, cache the latest successful response and show its age when offline. Keep the clock available.
+- [ ] Connect Today to a user-selected calendar. Handle all-day events, time zones, empty days, scrolling on busy days and offline access. Keep credentials and personal content local.
+- [ ] Calculate sunrise and sunset locally from the date and location. Fall back to the fixed schedule. Retain the moonless night.
+- [ ] Let weather affect the lake through clouds, rain and snow. Fall back to the time-based scene when readings are stale.
+- [ ] Rotate personal photographs and original pixel scenes.
+- [ ] Add an original game behind a secret command. Pause on keyboard inactivity and keep motion from interrupting play.
+
+### Hardware and startup
+
+- [ ] Check wall readability, calibration, physical selection keys and Escape navigation. Test a full five-minute quiet interval and motion wake.
+- [ ] Measure CPU usage and input latency on the Pi. Verify the desktop SDL window on the Mac.
+- [ ] After manual startup and exit checks, configure systemd and verify cold boot, crash recovery, network loss and recovery. Keep the local console available for maintenance.
