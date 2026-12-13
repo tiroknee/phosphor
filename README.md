@@ -2,7 +2,7 @@
 
 A keyboard-driven picture frame for the Raspberry Pi. Night Lake is an offline pixel clock with a landscape that changes throughout the day.
 
-## Lakeside 0.4
+## Lakeside 0.5
 
 The clock draws a 640×360 landscape and scales it to the display. The sun travels behind the digits and reflects on the lake. The star field stays fixed at night. Sunrise and sunset are calculated offline after the first location lookup.
 
@@ -44,7 +44,25 @@ SDL_VIDEO_DRIVER=kmsdrm ./build/phosphor
 
 For a desktop preview with a five-second idle timer, run `./build/phosphor --window --simulate --idle 5`.
 
-At the clock, press **1–6** to preview dawn through night, **W** to cycle through [weather effects](PROJECT.md#weather-on-the-lake), **0** for live time and weather, **G** for display calibration and **Escape** to exit. The default motion input is BCM 17, active high. The clock stays bright if GPIO is unavailable.
+At the clock, press **1–6** to preview dawn through night, **W** to cycle through [weather effects](PROJECT.md#weather-on-the-lake), **0** for live time and weather, **G** for display calibration and **Ctrl+C** to exit. Escape stays on the clock. The default motion input is BCM 17, active high. The clock stays bright if GPIO is unavailable.
+
+## Standalone Pi
+
+Install `libdrm-dev` before building for HDMI standby. Without it, idle sleep falls back to dimming. Settings → Motion selects Sleep, Dim or Off. Idle after defaults to five minutes. Motion or the first key wakes the clock.
+
+Build in `~/phosphor` as the display user with access to the graphics, input and GPIO devices. Exit the manual copy first. Run these commands from that folder to enable startup without a login. Lingering also keeps this account’s other enabled user services available after logout.
+
+```sh
+mkdir -p ~/.config/systemd/user
+install -m 644 phosphor.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+loginctl enable-linger "$USER"
+systemctl --user enable --now phosphor.service
+```
+
+The service retries failures after five seconds. Ctrl+C from any page exits cleanly until the next boot or `systemctl --user start phosphor`. Use `systemctl --user status phosphor` for status and `journalctl _SYSTEMD_USER_UNIT=phosphor.service -b` for logs. After rebuilding, run `systemctl --user restart phosphor`.
+
+To return to manual operation, use `systemctl --user disable --now phosphor`. If no other service needs lingering and it was previously off, run `loginctl disable-linger "$USER"`.
 
 ## Tests
 

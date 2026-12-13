@@ -2,6 +2,7 @@
 #include "weather_worker.hpp"
 #include "agenda_worker.hpp"
 #include "motion.hpp"
+#include "display_power.hpp"
 #include "effects.hpp"
 #include <charconv>
 #include <stdexcept>
@@ -80,7 +81,8 @@ void run(Options o){
     SDL_HideCursor();
     int keyboards=0;
     SDL_free(SDL_GetKeyboards(&keyboards));
-    SDL_Log("PHOSPHOR 0.4 driver=%s renderer=%s keyboards=%d",driver,SDL_GetRendererName(r),keyboards);
+    SDL_Log("PHOSPHOR 0.5 driver=%s renderer=%s keyboards=%d",driver,SDL_GetRendererName(r),keyboards);
+    DisplayPower power(win);
     Motion sensor(o.simulate?-1:o.pin,o.low);
     Wake wake;
     lakeside::Screen frame;
@@ -108,9 +110,14 @@ void run(Options o){
             key=true;
             if(e.key.repeat)continue;
             auto code=e.key.key;
-            if(dim&&code!=SDLK_ESCAPE)continue;
+            if(code==SDLK_C&&(e.key.mod&SDL_KMOD_CTRL)){
+                SDL_Log("Ctrl+C exit");
+                quit=true;
+                break;
+            }
+            if(dim)continue;
             if(ui.page==lakeside::Lake){
-                if(code==SDLK_ESCAPE){quit=true;continue;}
+                if(code==SDLK_ESCAPE)continue;
                 if(code==SDLK_G)o.grid=!o.grid;
                 if(code==SDLK_W||code==SDLK_0||code==SDLK_SPACE){
                     o.sky=code==SDLK_W?(o.sky+1)%7:0;
@@ -161,6 +168,15 @@ void run(Options o){
         if(dim!=nextDim){
             dim=nextDim;dirty=true;
             SDL_Log("Display %s at %llu ms",dim?"dim":"awake",(unsigned long long)now);
+        }
+        // Avoid page flips on a disabled CRTC. Keep polling input and both
+        // data workers while the monitor sleeps.
+        bool standby=dim&&ui.prefs[lakeside::MotionOn]==2;
+        if(power.sleep(standby)){
+            if(!standby)throw std::runtime_error("Could not wake HDMI");
+            lastMinute=-1;
+            SDL_Delay(100);
+            continue;
         }
         auto wall=std::time(nullptr);
         auto local=*std::localtime(&wall);
@@ -228,6 +244,7 @@ void run(Options o){
         int delay=interval?int(std::min<uint64_t>(100,nextFrame>elapsed?nextFrame-elapsed:1)):100;
         SDL_WaitEventTimeout(nullptr,delay);
     }
+    power.sleep(false);
     SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);

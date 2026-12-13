@@ -4,7 +4,7 @@ A landscape picture frame beside an Apple II doubles as a keyboard-driven comput
 
 ## Night Lake clock
 
-PHOSPHOR 0.4 runs manually on the Pi. Boot still opens the console. Press Space at the clock to open [Lakeside](#lakeside-04).
+PHOSPHOR 0.5 uses a [systemd user service](README.md#standalone-pi) on the Pi. The console remains available for maintenance. Press Space at the clock to open [Lakeside](#lakeside-05).
 
 The sun rises gold over the left ridge, passes above the clock near solar noon and sets orange on the right. The reflection follows its horizontal position. The sun follows a smooth parabolic arc behind the clock digits. Live time follows the configured daylight interval. Keys 1–6 keep fixed reference scenes. At night, only stars light the sky. Keep the lake ripples without a moon reflection.
 
@@ -20,11 +20,12 @@ The sun rises gold over the left ridge, passes above the clock near solar noon a
 | 0 | Restore live local time and weather |
 | G | Toggle the border and circle test |
 | Space | Open Lakeside and resume live time |
-| Escape | Exit to the console from the clock |
+| Escape | Stay on Night Lake. In Lakeside, go back one level. |
+| Ctrl+C | Exit to the console from any page |
 
-When dimmed, the first ordinary key wakes the display. Escape at the clock exits. By default, the sensor keeps the clock bright for five minutes after activity. If the input is unavailable, the clock stays bright. Dimming changes pixels only.
+When sleeping or dimmed, the first ordinary key wakes the display. Ctrl+C still exits. By default, the sensor keeps the clock bright for five minutes after activity. If the input is unavailable, the clock stays bright. Sleep requests HDMI standby through SDL’s DRM descriptor. Dim reduces pixel brightness.
 
-Build with C++17, pkg-config and SDL3. Use Python 3.9+ for the weather helper and tests. Run these commands in the Pi project directory after exiting any running copy.
+Build with C++17, pkg-config and SDL3. Use Python 3.9+ for the weather helper and tests. Run these commands in the Pi project directory after stopping the service with `systemctl --user stop phosphor`. Include libdrm development headers for HDMI standby.
 
 ```sh
 cd ~/phosphor
@@ -33,7 +34,7 @@ make
 SDL_VIDEO_DRIVER=kmsdrm ./build/phosphor
 ```
 
-The SSH-launched wall test logs to `~/phosphor/build/live.log`. Run `make test` on the Mac for offline frame and wake tests without SDL. With SDL3 and pkg-config installed, use `make && ./build/phosphor --window --simulate --idle 5` for a windowed keyboard wake test.
+Resume managed operation with `systemctl --user start phosphor`. Run `make test` on the Mac for offline frame and wake tests without SDL. With SDL3 and pkg-config installed, use `make && ./build/phosphor --window --simulate --idle 5` for a windowed keyboard wake test.
 
 Optional flags include `--gpio 17`, `--active-low`, `--idle 300` (seconds), `--no-gpio`, `--no-glow`, `--no-scan`, `--scene 0` through `--scene 6`, `--grid` and `--seconds 10` for timed exit. Simulation substitutes a continuously idle input.
 
@@ -57,17 +58,19 @@ The local hardware log (`HARDWARE.md`, excluded from Git) contains wiring observ
 
 ## Pi 3 rendering
 
-Night Lake keeps the terrain fixed and varies sky color, sunlight, stars and reflections with local time. The display updates lighting once per minute, independently of motion dimming. On wake, the current scene is already rendered.
+Night Lake keeps the terrain fixed and varies sky color, sunlight, stars and reflections with local time. The display updates lighting once per minute. During HDMI standby the app pauses rendering, polls for motion and keys, and continues weather and calendar updates. Wake redraws the current minute.
 
-The Pi build ran on SDL3 with KMSDRM and the OpenGL renderer at 1280×720 and 60 Hz. No startup service is installed.
+The Pi build ran on SDL3 with KMSDRM and the OpenGL renderer at 1280×720 and 60 Hz. The service starts without waiting for the network. Weather and calendar helpers retain their last good caches and retry failed fetches after five minutes. The clock depends on the Pi’s system time, which can be inaccurate after a power loss until time sync succeeds.
+
+On the Pi, a timed idle simulation changed HDMI DPMS to Off and the display controller to inactive. A separate run with a two-second timeout observed BCM 17 transition from idle to active, HDMI return to On and the 720p mode resume. Verify the panel visually during a full idle interval. Unsupported DRM outputs and multiple active connectors fall back to dimming.
 
 ## Wall test — offline clock and motion wake
 
-1. Launch a fullscreen test from the Pi console. Log the selected driver, renderer, actual pixel dimensions and refresh rate. Draw a one-pixel border and circles to check cropping and aspect ratio. Escape should restore the console.
+1. Launch a fullscreen test from the Pi console. Log the selected driver, renderer, actual pixel dimensions and refresh rate. Draw a one-pixel border and circles to check cropping and aspect ratio. Escape should leave Night Lake running. Ctrl+C should restore the console.
 2. Show local time and date with a large green pixel clock, dark background and generous margins. Check readability from across the room. Preview dawn, morning, noon, afternoon, dusk and night without changing the Pi clock. Check that the time and date stay readable in each scene.
-3. Use motion on BCM 17 to restore the clock from a dim state. Start with a configurable five-minute quiet interval. Keep the clock bright while motion is active. Keyboard activity also resets the dim timer. If the sensor is unavailable, keep the clock visible. Test repeated motion, quiet periods and keyboard wake. Dimming applies to the rendered image only.
+3. Use motion on BCM 17 to restore the clock from standby. Start with a configurable five-minute quiet interval. Keep the clock bright while motion is active. Keyboard activity also resets the dim timer. If the sensor is unavailable, keep the clock visible. Test repeated motion, quiet periods and keyboard wake.
 
-## Lakeside 0.4
+## Lakeside 0.5
 
 Space opens the Lakeside prompt over Night Lake. Keep the clock in the header. Show four selections in this order.
 
@@ -123,13 +126,13 @@ Use Up and Down to select a row. Left and Right adjust the value. Enter cycles f
 | Scanlines | On | On or off |
 | Glow | On | On or off |
 | Brightness | 100% | 0–100% in 10% steps. Changes pixel intensity. Lakeside stays at least 30% bright so Space can recover a dark clock. |
-| Motion | On | Off ignores the sensor and disables automatic dimming. Missing GPIO also prevents automatic dimming. |
-| Dim after | 5 minutes | 1, 5, 10, 15 or 30 minutes since the last key or motion. Applies to the clock only. |
+| Motion | Sleep | Sleep requests HDMI standby. Dim keeps video active. Off or missing GPIO keeps the display awake. Earlier On settings upgrade to Sleep. |
+| Idle after | 5 minutes | 1, 5, 10, 15 or 30 minutes since the last key or motion. Applies to the clock only. |
 | Idle return | 2 minutes | 30 seconds, 1, 2 or 5 minutes since the last key. Motion never extends a Lakeside session. |
 | Next on clock | Off | Show the next timed appointment and title on Night Lake. Existing settings upgrade with this off. |
 | Location | Unset | US ZIP entry. Lookup requires a connection. |
 
-The command-line flags `--no-scan`, `--no-glow`, `--no-gpio` and `--idle` override the corresponding saved behavior for that run. The first ordinary key when dimmed wakes the clock only. A second Space opens the menu.
+The command-line flags `--no-scan`, `--no-glow`, `--no-gpio` and `--idle` override the corresponding saved behavior for that run. The first ordinary key when dimmed or sleeping wakes the clock only. A second Space opens the menu.
 
 ## Follow-up backlog
 
@@ -139,7 +142,7 @@ The command-line flags `--no-scan`, `--no-glow`, `--no-gpio` and `--idle` overri
 - [ ] Screen protection with small periodic pixel shifts. Test the edges for clipping at 720p and 1080p.
 - [ ] Restore defaults with confirmation. Reset preferences while preserving personal data and calendar connections.
 - [ ] Week start on Sunday or Monday if a multi-day view returns. Keep Today as the default.
-- [ ] Evaluate monitor power management separately from software brightness.
+- [x] Verify HDMI standby and software dim fallback selection.
 
 ### Data and interaction
 
@@ -152,4 +155,6 @@ The command-line flags `--no-scan`, `--no-glow`, `--no-gpio` and `--idle` overri
 
 - [ ] Check wall readability, calibration, physical selection keys and Escape navigation. Test a full five-minute quiet interval and motion wake.
 - [ ] Measure CPU usage and input latency on the Pi. Verify the desktop SDL window on the Mac.
-- [ ] After manual startup and exit checks, configure systemd and verify cold boot, crash recovery, network loss and recovery. Keep the local console available for maintenance.
+- [x] Enable the user service and verify automatic restart after a forced process failure. Verify cache retention during simulated connection failures and successful live updates afterward.
+- [x] Verify automatic startup after a reboot. The service started at 37 seconds, presented Night Lake at 1280×720 and 60 Hz at 42 seconds and refreshed weather before the first SSH login at 51 seconds. No service restarts were needed.
+- [ ] Verify a cold power cycle and check the time after offline boot.

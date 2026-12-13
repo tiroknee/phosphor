@@ -16,7 +16,7 @@ enum Setting { Units, Tone, Clock, Scan, Glow, Brightness, MotionOn, DimAfter, I
 inline constexpr int dimMinutes[]={1,5,10,15,30};
 inline constexpr int idleSeconds[]={30,60,120,300};
 inline constexpr const char* names[]={"UNITS","PHOSPHOR","CLOCK","SCANLINES","GLOW",
-    "BRIGHTNESS","MOTION","DIM AFTER","IDLE RETURN","NEXT ON CLOCK"};
+    "BRIGHTNESS","MOTION","IDLE AFTER","IDLE RETURN","NEXT ON CLOCK"};
 
 inline fs::path preferences(){
     const char* base=std::getenv("XDG_CONFIG_HOME");
@@ -27,8 +27,8 @@ inline fs::path preferences(){
 }
 
 struct Settings {
-    std::array<int,Count> value{0,0,0,1,1,10,1,1,2,0};
-    static constexpr int choices[Count]={2,3,2,2,2,11,2,5,4,2};
+    std::array<int,Count> value{0,0,0,1,1,10,2,1,2,0};
+    static constexpr int choices[Count]={2,3,2,2,2,11,3,5,4,2};
     int operator[](int i) const{return value.at(i);}
     void change(int i,int step){
         int n=choices[i];
@@ -41,6 +41,7 @@ struct Settings {
             case Tone:return v==0?"GREEN":v==1?"AMBER":"PAPERWHITE";
             case Clock:return v?"24 HOUR":"12 HOUR";
             case Brightness:return to_string(10*v)+"%";
+            case MotionOn:return v==2?"SLEEP":v?"DIM":"OFF";
             case DimAfter:return to_string(dimMinutes[v])+" MIN";
             case IdleReturn:return v?to_string(idleSeconds[v]/60)+" MIN":"30 SEC";
             default:return v?"ON":"OFF";
@@ -49,11 +50,12 @@ struct Settings {
     bool load(const fs::path& file){
         std::ifstream in(file);
         string version;
-        if(!(in>>version)||(version!="PHOSPHOR1"&&version!="PHOSPHOR2"))return false;
+        if(!(in>>version)||(version!="PHOSPHOR1"&&version!="PHOSPHOR2"&&version!="PHOSPHOR3"))return false;
         auto parsed=Settings{}.value;
         int fields=version=="PHOSPHOR1"?int(NextEvent):int(Count);
         for(int i=0;i<fields;++i)
             if(!(in>>parsed[i])||parsed[i]<0||parsed[i]>=choices[i])return false;
+        if(version!="PHOSPHOR3"&&parsed[MotionOn]==1)parsed[MotionOn]=2;
         if(in>>version)return false;
         value=parsed;
         return true;
@@ -66,7 +68,7 @@ struct Settings {
         auto temp=file;
         temp+=".tmp";
         std::ofstream out(temp);
-        out<<"PHOSPHOR2";
+        out<<"PHOSPHOR3";
         for(int v:value)out<<' '<<v;
         out<<'\n';
         out.close();
@@ -475,7 +477,7 @@ struct Screen:lake::Frame {
                 if(ui.page==Preferences)settings(ui);
                 if(ui.page==About){
                     text("PHOSPHOR",320,102,5,1,true);
-                    text("VER. 0.4",320,152,2,.85,true);
+                    text("VER. 0.5",320,152,2,.85,true);
                     text("(C) 1982 IROKNEE",320,210,2,.9,true);
                     text("ALL RIGHTS RESERVED",320,235,2,.85,true);
                 }

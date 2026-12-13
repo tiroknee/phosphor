@@ -48,7 +48,11 @@ inline void testUI(){
     std::ofstream(file)<<"PHOSPHOR1 1 2 0 1 1 8 1 1 2";
     restored.value[NextEvent]=1;
     assert(restored.load(file)&&restored[Tone]==2&&restored[Brightness]==8&&!restored[NextEvent]);
-    restored.change(NextEvent,1);
+    assert(restored[MotionOn]==2);
+    std::ofstream(file)<<"PHOSPHOR2 0 1 0 1 1 10 0 1 2 1";
+    assert(restored.load(file)&&!restored[MotionOn]&&restored[NextEvent]);
+    restored.change(MotionOn,1);
+    assert(restored.save(file)&&restored.load(file)&&restored.label(MotionOn)=="DIM");
     assert(restored.save(file)&&restored.load(file)&&restored[NextEvent]);
     std::tm day{};
     day.tm_year=126;day.tm_mon=11;day.tm_mday=31;day.tm_hour=21;
