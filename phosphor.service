@@ -1,0 +1,16 @@
+[Unit]
+Description=PHOSPHOR picture frame
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+WorkingDirectory=%h/phosphor
+Environment=SDL_VIDEO_DRIVER=kmsdrm
+ExecStart=%h/phosphor/build/phosphor
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=10s
+UMask=0077
+
+[Install]
+WantedBy=default.target
