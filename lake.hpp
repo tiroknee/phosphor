@@ -57,7 +57,16 @@ inline Sun sunAt(double hour){
             mix(0xfffef1,horizon,smooth(edge))};
 }
 
+struct Shift { int x=0,y=0; };
+inline Shift clockShift(std::time_t now){
+    // One logical pixel per step around a small square, with no jump at wrap.
+    constexpr Shift path[]={{0,-2},{1,-2},{2,-2},{2,-1},{2,0},{2,1},{2,2},{1,2},
+                            {0,2},{-1,2},{-2,2},{-2,1},{-2,0},{-2,-1},{-2,-2},{-1,-2}};
+    return path[(uint64_t(now)/300)%16];
+}
+
 struct Frame {
+    Shift shift;
     std::array<int,W> skyline{};
     int rippleStart=275;
     bool moving=false;
@@ -626,7 +635,8 @@ struct Frame {
         }
     }
     void draw(std::tm local,bool scan=true,bool glow=true,bool military=false,double solarHour=-1,double cover=0,
-              int scene=Lake,double phase=0,const std::vector<Color>* photo=nullptr){
+              int scene=Lake,double phase=0,const std::vector<Color>* photo=nullptr,Shift offset={}){
+        shift=offset;
         std::fill(pixels.begin(),pixels.end(),bg);
         const double hour=solarHour<0?local.tm_hour+local.tm_min/60.:solarHour;
         if(photo&&photo->size()==pixels.size()){
@@ -640,22 +650,22 @@ struct Frame {
         strftime(date,sizeof date,"%A  %d %b",&local);
         strftime(clock,sizeof clock,military?"%H:%M":"%I:%M",&local);
         for(char& ch:date){if(!ch)break;if(ch>='a'&&ch<='z')ch-=32;}
-        text(date,321,171,2,.92,true,bg,2);
+        text(date,321+shift.x,171+shift.y,2,.92,true,bg,2);
         // Outline only the strokes, leaving the sun visible between them.
         const auto sun=sunAt(hour);
         if(photo||(sun.y+sun.radius>=48 && sun.y-sun.radius<=145)){
             for(int dx:{-2,2})for(int dy:{-2,2}){
-                text(clock,310+dx,51+dy,13,1,true,bg);
+                text(clock,310+shift.x+dx,51+shift.y+dy,13,1,true,bg);
             }
             for(int dx:{-1,1})for(int dy:{-1,1})
-                if(!military)text(local.tm_hour<12?"AM":"PM",508+dx,128+dy,2,1,false,bg);
+                if(!military)text(local.tm_hour<12?"AM":"PM",508+shift.x+dx,128+shift.y+dy,2,1,false,bg);
         }
-        text(clock,310,51,13,1,true);
-        if(!military)text(local.tm_hour<12?"AM":"PM",508,128,2,.85);
-        text(date,320,169,2,.98,true,ink,2);
-        text(">",28,328,2);
+        text(clock,310+shift.x,51+shift.y,13,1,true);
+        if(!military)text(local.tm_hour<12?"AM":"PM",508+shift.x,128+shift.y,2,.85);
+        text(date,320+shift.x,169+shift.y,2,.98,true,ink,2);
+        text(">",28+shift.x,328+shift.y,2);
         protect=false;
-        for(int y=327;y<344;y++)std::fill_n(foreground.begin()+y*W+43,12,1);
+        for(int y=327;y<344;y++)std::fill_n(foreground.begin()+(y+shift.y)*W+43+shift.x,12,1);
         if(glow)bloom();
         if(scan)for(int y=1;y<H;y+=2)box(0,y,W,1,.14,bg);
     }

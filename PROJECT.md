@@ -4,7 +4,7 @@ A landscape picture frame beside an Apple II doubles as a keyboard-driven comput
 
 ## Lake clock
 
-PHOSPHOR 0.7 uses a [systemd user service](README.md#standalone-pi) on the Pi. The console remains available for maintenance. Press Space at the clock to open [Lakeside](#lakeside-07).
+PHOSPHOR 0.8 uses a [systemd user service](README.md#standalone-pi) on the Pi. The console remains available for maintenance. Press Space at the clock to open [Lakeside](#lakeside-08).
 
 The sun rises gold over the left ridge, passes above the clock near solar noon and sets orange on the right. The reflection follows its horizontal position. The sun follows a smooth parabolic arc behind the clock digits. Live time follows the configured daylight interval. Keys 1–6 keep fixed reference scenes. At night, only stars light the sky. The default sky is moonless. The optional moon has no reflection.
 
@@ -73,7 +73,7 @@ On the Pi, a timed idle simulation changed HDMI DPMS to Off and the display cont
 2. Show local time and date with a large green pixel clock, dark background and generous margins. Check readability from across the room. Preview dawn, morning, noon, afternoon, dusk and night without changing the Pi clock. Check that the time and date stay readable in each scene.
 3. Use motion on BCM 17 to restore the clock from standby. Start with a configurable five-minute quiet interval. Keep the clock bright while motion is active. Keyboard activity also resets the dim timer. If the sensor is unavailable, keep the clock visible. Test repeated motion, quiet periods and keyboard wake.
 
-## Lakeside 0.7
+## Lakeside 0.8
 
 Space opens the Lakeside prompt over Lake. Keep the clock in the header. Show four selections in this order.
 
@@ -84,7 +84,7 @@ Space opens the Lakeside prompt over Lake. Keep the clock in the header. Show fo
 | SETTINGS | Adjust display preferences and weather units. Imperial uses °F and mph. Metric uses °C and km/h. Apply the choice to current conditions and all forecast temperatures. |
 | ABOUT | Show PHOSPHOR, the version and the fictional (C) 1982 IROKNEE copyright line. Omit platform details. |
 
-Arrow keys select a command. Enter opens it. Typing its name and pressing Enter does the same. Escape returns from a page to Lakeside. Press Escape again to return to the clock. Holding Escape moves only one level.
+Tab opens the clock key reference. Tab, Enter or Escape returns to the menu. Arrow keys select a command. Enter opens it. Typing its name and pressing Enter does the same. Escape returns from a page to Lakeside. Press Escape again to return to the clock. Holding Escape moves only one level.
 
 ## Today
 
@@ -149,6 +149,8 @@ Night Limit follows local time, independently of previews. It can only lower bri
 
 ## Settings and persistence
 
+Tab cycles Display, Scenes and System. Press 1, 2 or 3 to jump directly to a page. Up from Units still reaches Location. During ZIP entry, numbers edit the ZIP.
+
 Use Up and Down to select a row. Left and Right adjust the value. Enter cycles forward. Changes take effect immediately and save locally to `$XDG_CONFIG_HOME/phosphor/settings`, falling back to `~/.config/phosphor/settings`. A missing or invalid file loads defaults. A write failure shows SAVE FAILED and leaves edits active for this session.
 
 | Setting | Default | Choices and behavior |
@@ -170,6 +172,9 @@ Use Up and Down to select a row. Left and Right adjust the value. Enter cycles f
 | Night start | 10 PM | Local hour |
 | Night end | 7 AM | Local hour |
 | Animation | On | Off holds the landscapes and weather still. A temporarily previews animation. |
+| Hide titles | Off | Show BUSY for every appointment on TODAY and the clock. This does not remove cache data. |
+| Pixel shift | Off | Move the clock, date, cursor, conditions and next appointment together by one logical pixel every five minutes, up to two pixels from center. |
+| Restore defaults | Confirmation | Enter opens a review. Y resets all preferences except Hide Titles. N, Escape or idle timeout cancels. Location, calendar files and photos are untouched. |
 | Location | Unset | US ZIP entry. Lookup requires a connection. |
 
 The command-line flags `--no-scan`, `--no-glow`, `--no-gpio` and `--idle` override the corresponding saved behavior for that run. The first ordinary key when dimmed or sleeping wakes the clock only. A second Space opens the menu.
@@ -215,15 +220,16 @@ The goal for 1.0 is a frame that reads clearly across the room, rewards a closer
 ### Settings and display
 
 - [x] Night mode with scheduled evening brightness and automatic morning recovery, independent of motion dimming.
-- [ ] Screen protection with small periodic pixel shifts. Test the edges for clipping at 720p and 1080p.
-- [ ] Restore defaults with confirmation. Reset preferences while preserving personal data and calendar connections.
+- [x] Add optional pixel shift. Checked all 16 positions with sample data. Tested 32 simulated keypresses and inspected margins on the Pi using SDL software output at 720p and 1080p. Live HDMI remains 720p.
+- [x] Restore defaults with confirmation. Reset preferences while preserving personal data and calendar connections.
 - [ ] Week start on Sunday or Monday if a multi-day view returns. Keep Today as the default.
 - [x] Verify HDMI standby and software dim fallback selection.
 
 ### Data and interaction
 
 - [x] Verify a live Google Calendar on the Pi and pick up a newly added invite.
-- [ ] Consider multiple calendars, hidden titles and OAuth for accounts without a private iCal address.
+- [x] Hide appointment titles on TODAY and the clock.
+- [ ] Consider multiple calendars and OAuth for accounts without a private iCal address.
 - [x] Rotate personal photographs and original pixel scenes.
 - [ ] Add an original game behind a secret command. Pause on keyboard inactivity and keep motion from interrupting play.
 

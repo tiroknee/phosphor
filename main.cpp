@@ -82,7 +82,7 @@ void run(Options o){
     SDL_HideCursor();
     int keyboards=0;
     SDL_free(SDL_GetKeyboards(&keyboards));
-    SDL_Log("PHOSPHOR 0.7 driver=%s renderer=%s keyboards=%d",driver,SDL_GetRendererName(r),keyboards);
+    SDL_Log("PHOSPHOR 0.8 driver=%s renderer=%s keyboards=%d",driver,SDL_GetRendererName(r),keyboards);
     DisplayPower power(win);
     Motion sensor(o.simulate?-1:o.pin,o.low);
     Wake wake;
@@ -141,6 +141,7 @@ void run(Options o){
             if(code>=SDLK_0&&code<=SDLK_9)action=int(code);
             if(code>=SDLK_A&&code<=SDLK_Z)action='A'+int(code-SDLK_A);
             switch(code){
+                case SDLK_TAB:action=lakeside::Tab;break;
                 case SDLK_SPACE:action=' ';break;
                 case SDLK_ESCAPE:action=lakeside::Escape;break;
                 case SDLK_UP:action=lakeside::Up;break;
@@ -229,7 +230,7 @@ void run(Options o){
             nextFrame=now+interval;
             dirty=true;
         }
-        bool cursor=!dim&&!o.grid&&ui.page<=lakeside::Menu&&now%1200<750;
+        bool cursor=!dim&&!o.grid&&!ui.shortcuts&&ui.page<=lakeside::Menu&&now%1200<750;
         if(cursor!=blink){blink=cursor;dirty=true;}
         if(dirty){
             int w,h;
@@ -245,8 +246,8 @@ void run(Options o){
                 check(SDL_SetTextureColorMod(tex,level,level,level));
                 check(SDL_RenderTexture(r,tex,nullptr,&dest));
                 if(blink){
-                    int x=ui.page==lakeside::Lake?44:54+12*int(ui.input.size());
-                    int y=ui.page==lakeside::Lake?328:121;
+                    int x=ui.page==lakeside::Lake?44+frame.shift.x:54+12*int(ui.input.size());
+                    int y=ui.page==lakeside::Lake?328+frame.shift.y:121;
                     SDL_FRect block{dest.x+x*scale,dest.y+y*scale,10*scale,14*scale};
                     auto color=lakeside::phosphor(ui.prefs[lakeside::Tone]);
                     auto channel=[&](int shift){return Uint8(((color>>shift)&255)*level/255);};
