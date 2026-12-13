@@ -1,0 +1,169 @@
+#include <SDL3/SDL.h>
+#include "lake.hpp"
+#include "motion.hpp"
+#include <charconv>
+#include <stdexcept>
+#include <iostream>
+#include <string_view>
+
+struct Options {
+    int pin=17,idle=300,seconds=0,preview=0;
+    bool low=false,window=false,scan=true,glow=true,grid=false,simulate=false;
+    Options(int argc,char** argv){
+        for(int i=1;i<argc;i++){
+            std::string_view arg=argv[i];
+            auto number=[&](int lo,int hi){
+                if(++i<argc){
+                    std::string_view s=argv[i];
+                    int n=0;
+                    auto result=std::from_chars(s.begin(),s.end(),n);
+                    if(result.ec==std::errc{}&&result.ptr==s.end()&&n>=lo&&n<=hi)return n;
+                }
+                throw std::runtime_error("Invalid value for "+std::string(arg));
+            };
+            if(arg=="--gpio")pin=number(0,27);
+            else if(arg=="--active-low")low=true;
+            else if(arg=="--idle")idle=number(1,86400);
+            else if(arg=="--seconds")seconds=number(1,86400);
+            else if(arg=="--scene")preview=number(0,lake::previewCount);
+            else if(arg=="--window")window=true;
+            else if(arg=="--no-scan")scan=false;
+            else if(arg=="--no-glow")glow=false;
+            else if(arg=="--grid")grid=true;
+            else if(arg=="--simulate")simulate=true;
+            else if(arg=="--no-gpio")pin=-1;
+            else throw std::runtime_error("Unknown option "+std::string(arg));
+        }
+    }
+};
+
+void check(bool ok){
+    if(!ok)throw std::runtime_error(SDL_GetError());
+}
+
+void grid(SDL_Renderer* r,int w,int h){
+    check(SDL_SetRenderDrawColor(r,137,255,173,255));
+    SDL_FRect border{0,0,float(w),float(h)};
+    check(SDL_RenderRect(r,&border));
+    for(int x:{w/4,w/2,3*w/4}){
+        SDL_FPoint points[361];
+        for(int i=0;i<=360;i++){
+            double a=i*3.14159265/180;
+            points[i]={float(x+h*.18*cos(a)),float(h*.5+h*.18*sin(a))};
+        }
+        check(SDL_RenderLines(r,points,361));
+    }
+}
+
+void run(Options o){
+    check(SDL_Init(SDL_INIT_VIDEO));
+    SDL_Window* win=SDL_CreateWindow("PHOSPHOR",1280,720,o.window?0:SDL_WINDOW_FULLSCREEN);
+    check(win);
+    auto display=SDL_GetDisplayForWindow(win);
+    auto driver=SDL_GetCurrentVideoDriver();
+    if(!o.window&&std::string_view(driver)=="kmsdrm"){
+        SDL_DisplayMode mode{};
+        if(SDL_GetClosestFullscreenDisplayMode(display,1280,720,60,false,&mode)
+           &&mode.w==1280&&mode.h==720){
+            check(SDL_SetWindowFullscreenMode(win,&mode));
+            check(SDL_SyncWindow(win));
+        }
+    }
+    auto r=SDL_CreateRenderer(win,nullptr);
+    check(r);
+    auto tex=SDL_CreateTexture(r,SDL_PIXELFORMAT_XRGB8888,SDL_TEXTUREACCESS_STATIC,lake::W,lake::H);
+    check(tex);
+    check(SDL_SetTextureScaleMode(tex,SDL_SCALEMODE_NEAREST));
+    SDL_HideCursor();
+    int keyboards=0;
+    SDL_free(SDL_GetKeyboards(&keyboards));
+    SDL_Log("PHOSPHOR 0.1 driver=%s renderer=%s keyboards=%d",driver,SDL_GetRendererName(r),keyboards);
+    Motion sensor(o.simulate?-1:o.pin,o.low);
+    Wake wake;
+    lake::Frame frame;
+    auto start=SDL_GetTicks();
+    int lastMinute=-1,oldSignal=-1;
+    bool dirty=true,dim=false,blink=false,quit=false;
+    SDL_Event e{};
+    while(!quit){
+        auto now=SDL_GetTicks()-start;
+        if(o.seconds&&now>=uint64_t(o.seconds)*1000)break;
+        bool key=false;
+        while(SDL_PollEvent(&e)){
+            if(e.type==SDL_EVENT_QUIT||e.type==SDL_EVENT_WINDOW_CLOSE_REQUESTED)quit=true;
+            if(e.type==SDL_EVENT_WINDOW_EXPOSED||e.type==SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)dirty=true;
+            if(e.type!=SDL_EVENT_KEY_DOWN)continue;
+            key=true;
+            if(e.key.key==SDLK_ESCAPE){quit=true;continue;}
+            if(dim||e.key.repeat)continue;
+            if(e.key.key==SDLK_G)o.grid=!o.grid;
+            if(e.key.key>=SDLK_0&&e.key.key<=SDLK_0+lake::previewCount){
+                o.preview=e.key.key-SDLK_0;
+                o.grid=false;
+                lastMinute=-1;
+            }
+            dirty=true;
+        }
+        if(quit)break;
+        Signal state=o.simulate?Signal::idle:sensor.read();
+        if(int(state)!=oldSignal){
+            SDL_Log("BCM %d %s",o.pin,state==Signal::missing?"unavailable, keeping clock bright":state==Signal::active?"active":"idle");
+            oldSignal=int(state);
+        }
+        bool nextDim=wake.dim(now,uint64_t(o.idle)*1000,state,key);
+        if(dim!=nextDim){
+            dim=nextDim;dirty=true;
+            SDL_Log("Display %s at %llu ms",dim?"dim":"awake",(unsigned long long)now);
+        }
+        auto wall=std::time(nullptr);
+        auto local=*std::localtime(&wall);
+        int minute=local.tm_yday*1440+local.tm_hour*60+local.tm_min;
+        if(lastMinute!=minute){
+            local=lake::sceneTime(local,o.preview);
+            if(lastMinute<0)SDL_Log("Scene %d at %02d:%02d",o.preview,local.tm_hour,local.tm_min);
+            frame.draw(local,o.scan,o.glow);
+            check(SDL_UpdateTexture(tex,nullptr,frame.pixels.data(),lake::W*4));
+            lastMinute=minute;dirty=true;
+        }
+        bool cursor=!dim&&!o.grid&&now%1200<750;
+        if(cursor!=blink){blink=cursor;dirty=true;}
+        if(dirty){
+            int w,h;
+            check(SDL_GetRenderOutputSize(r,&w,&h));
+            check(SDL_SetRenderDrawColor(r,2,12,9,255));
+            check(SDL_RenderClear(r));
+            if(o.grid)grid(r,w,h);
+            else{
+                float scale=std::min(w/640.f,h/360.f);
+                if(scale>=1)scale=std::floor(scale);
+                SDL_FRect dest{(w-640*scale)/2,(h-360*scale)/2,640*scale,360*scale};
+                Uint8 level=dim?64:255;
+                check(SDL_SetTextureColorMod(tex,level,level,level));
+                check(SDL_RenderTexture(r,tex,nullptr,&dest));
+                if(blink){
+                    SDL_FRect block{dest.x+44*scale,dest.y+328*scale,10*scale,14*scale};
+                    check(SDL_SetRenderDrawColor(r,137,255,173,255));
+                    check(SDL_RenderFillRect(r,&block));
+                }
+            }
+            check(SDL_RenderPresent(r));
+            static bool logged=false;
+            if(!logged){
+                auto mode=SDL_GetCurrentDisplayMode(display);
+                SDL_Log("Output %dx%d, display %.2f Hz, scene=%d, grid=%d",w,h,mode?mode->refresh_rate:0,o.preview,o.grid);
+                logged=true;
+            }
+            dirty=false;
+        }
+        SDL_WaitEventTimeout(nullptr,100);
+    }
+    SDL_DestroyTexture(tex);
+    SDL_DestroyRenderer(r);
+    SDL_DestroyWindow(win);
+}
+
+int main(int argc,char** argv){
+    try{run(Options(argc,argv));}
+    catch(const std::exception& ex){std::cerr<<ex.what()<<std::endl;SDL_Quit();return 1;}
+    SDL_Quit();
+}
