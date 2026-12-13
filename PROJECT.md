@@ -4,9 +4,9 @@ A landscape picture frame beside an Apple II doubles as a keyboard-driven comput
 
 ## Night Lake clock
 
-PHOSPHOR 0.2 runs manually on the Pi. Boot still opens the console. Press Space at the clock to open [Lakeside](#lakeside-02).
+PHOSPHOR 0.3 runs manually on the Pi. Boot still opens the console. Press Space at the clock to open [Lakeside](#lakeside-03).
 
-The sun rises gold over the left ridge at 06:00, passes above the clock at noon and sets orange on the right at 18:00. The reflection follows its horizontal position. The sun follows a smooth parabolic arc behind the clock digits using fixed local hours. At night, only stars light the sky. Keep the lake ripples without a moon reflection.
+The sun rises gold over the left ridge, passes above the clock near solar noon and sets orange on the right. The reflection follows its horizontal position. The sun follows a smooth parabolic arc behind the clock digits. Live time follows the configured daylight interval. Keys 1–6 keep fixed reference scenes. At night, only stars light the sky. Keep the lake ripples without a moon reflection.
 
 | Key | Action |
 | --- | --- |
@@ -16,14 +16,15 @@ The sun rises gold over the left ridge at 06:00, passes above the clock at noon 
 | 4 | Afternoon at 15:00 |
 | 5 | Dusk at 18:00 |
 | 6 | Night at 23:00 |
-| 0 | Return to live local time |
+| W | Cycle clouds, rain, snow, storm, fog, clear and live weather |
+| 0 | Restore live local time and weather |
 | G | Toggle the border and circle test |
 | Space | Open Lakeside and resume live time |
 | Escape | Exit to the console from the clock |
 
 When dimmed, the first ordinary key wakes the display. Escape at the clock exits. By default, the sensor keeps the clock bright for five minutes after activity. If the input is unavailable, the clock stays bright. Dimming changes pixels only.
 
-Build with C++17, pkg-config and SDL3. Run these commands in the Pi project directory after exiting any running copy.
+Build with C++17, pkg-config and SDL3. Use Python 3.9+ for the weather helper and tests. Run these commands in the Pi project directory after exiting any running copy.
 
 ```sh
 cd ~/phosphor
@@ -66,18 +67,39 @@ The Pi build ran on SDL3 with KMSDRM and the OpenGL renderer at 1280×720 and 60
 2. Show local time and date with a large green pixel clock, dark background and generous margins. Check readability from across the room. Preview dawn, morning, noon, afternoon, dusk and night without changing the Pi clock. Check that the time and date stay readable in each scene.
 3. Use motion on BCM 17 to restore the clock from a dim state. Start with a configurable five-minute quiet interval. Keep the clock bright while motion is active. Keyboard activity also resets the dim timer. If the sensor is unavailable, keep the clock visible. Test repeated motion, quiet periods and keyboard wake. Dimming applies to the rendered image only.
 
-## Lakeside 0.2
+## Lakeside 0.3
 
 Space opens the Lakeside prompt over Night Lake. Keep the clock in the header. Show four selections in this order.
 
 | Selection | Action |
 | --- | --- |
-| WEATHER | Show sample conditions, wind and a three-day forecast. |
+| WEATHER | Show current conditions, wind, three forecast days, sunrise, sunset and data age. |
 | TODAY | Open the current day’s agenda with sample events. Left and Right browse adjacent days. T returns to today. |
 | SETTINGS | Adjust display preferences and weather units. Imperial uses °F and mph. Metric uses °C and km/h. Apply the choice to current conditions and all forecast temperatures. |
 | ABOUT | Show PHOSPHOR, the version and the fictional (C) 1982 IROKNEE copyright line. Omit platform details. |
 
 Arrow keys select a command. Enter opens it. Typing its name and pressing Enter does the same. Escape returns from a page to Lakeside. Press Escape again to return to Night Lake. Holding Escape moves only one level.
+
+## Weather and daylight
+
+- **Location** accepts a five-digit US ZIP from Settings. Enter starts editing, Backspace corrects a digit, Enter submits and Escape cancels. Before launching, the helper also accepts `python3 weather.py --location "City, State"` with the full state name. Ambiguous or missing results leave the previous location in place.
+- [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api) receives the submitted ZIP or city during setup. The saved `location` file beside the preferences holds the city name, coordinates rounded to two decimals and time zone. PHOSPHOR uses the chosen zone for its clock and Today without changing the OS time zone.
+- An asynchronous Python helper requests the [Open-Meteo forecast](https://open-meteo.com/en/docs) with city coordinates and time zone at startup and every 30 minutes. Failed requests retry after five minutes. The last successful `forecast` file is replaced atomically. A city change invalidates mismatched data. Missing days show dashes.
+- Current conditions use 11 distinct pixel symbols. Partly cloudy shows a sun or stars behind a cloud. Storm uses a lightning bolt. Freezing drizzle and freezing rain use icicles. Run `make test` to compare the four revised symbols in `build/symbols.ppm`.
+- Weather shows the age of the current conditions. CACHED indicates a failed refresh or data older than two hours. Without a matching cache, the page shows an unavailable state. The clock and sun continue offline.
+- Solar timing uses the [NOAA solar equations](https://gml.noaa.gov/grad/solcalc/solareqns.PDF) with local date, coordinates and the UTC offset at local noon. Times are estimates rounded to the minute. With no location or no usable sunrise/sunset pair, the display uses 06:00 and 18:00. The moonless landscape remains independent of precipitation.
+
+## Weather on the lake
+
+The lower-right corner shows the current temperature and condition symbol in the selected units and phosphor color. The icon uses the actual local daylight interval even during scene previews. The live readout is hidden for missing reports or readings older than two hours. Weather still shows the age of cached data. The preview label appears at bottom center.
+
+Night Lake uses the latest condition code and wind. The Weather page always shows the actual report, even while previewing an effect. Press W at the clock to cycle through previews. Combine W with 1–6 to see each effect at different times of day. Press 0 or open Lakeside to cancel both previews. Previews never change the forecast cache.
+
+- The cloud layers drift at different speeds. The east-west wind component affects cloud movement and precipitation. Fog forms low bands over the foothills and lake.
+- Rain and drizzle make ripples. Freezing rain uses the rain animation and keeps the ice symbol on Weather. Snow falls at different depths. Storms include rain and a brief distant bolt without a full-screen flash.
+- The animation is illustrative. A lightning bolt does not indicate a detected strike. The first storm preview bolt appears after about 1.5 seconds and repeats every 31 seconds.
+- No report or a report older than two hours restores the original time-based landscape. Animation pauses when dimmed or outside the clock. The clock, date and prompt are protected from moving pixels.
+- For a timed storm preview use `./build/phosphor --weather 4 --seconds 10`. Values 1–6 follow the W sequence and 0 means live.
 
 ## Settings and persistence
 
@@ -94,6 +116,7 @@ Use Up and Down to select a row. Left and Right adjust the value. Enter cycles f
 | Motion | On | Off ignores the sensor and disables automatic dimming. Missing GPIO also prevents automatic dimming. |
 | Dim after | 5 minutes | 1, 5, 10, 15 or 30 minutes since the last key or motion. Applies to the clock only. |
 | Idle return | 2 minutes | 30 seconds, 1, 2 or 5 minutes since the last key. Motion never extends a Lakeside session. |
+| Location | Unset | US ZIP entry. Lookup requires a connection. |
 
 The command-line flags `--no-scan`, `--no-glow`, `--no-gpio` and `--idle` override the corresponding saved behavior for that run. The first ordinary key when dimmed wakes the clock only. A second Space opens the menu.
 
@@ -101,7 +124,6 @@ The command-line flags `--no-scan`, `--no-glow`, `--no-gpio` and `--idle` overri
 
 ### Settings and display
 
-- [ ] Location by city or ZIP code. Store coordinates and time zone locally for weather and offline sunrise calculations.
 - [ ] Night mode with scheduled evening brightness and automatic morning recovery, independent of motion dimming.
 - [ ] Screen protection with small periodic pixel shifts. Test the edges for clipping at 720p and 1080p.
 - [ ] Restore defaults with confirmation. Reset preferences while preserving personal data and calendar connections.
@@ -110,10 +132,7 @@ The command-line flags `--no-scan`, `--no-glow`, `--no-gpio` and `--idle` overri
 
 ### Data and interaction
 
-- [ ] Replace the sample forecast with live weather. Fetch asynchronously, cache the latest successful response and show its age when offline. Keep the clock available.
 - [ ] Connect Today to a user-selected calendar. Handle all-day events, time zones, empty days, scrolling on busy days and offline access. Keep credentials and personal content local.
-- [ ] Calculate sunrise and sunset locally from the date and location. Fall back to the fixed schedule. Retain the moonless night.
-- [ ] Let weather affect the lake through clouds, rain and snow. Fall back to the time-based scene when readings are stale.
 - [ ] Rotate personal photographs and original pixel scenes.
 - [ ] Add an original game behind a secret command. Pause on keyboard inactivity and keep motion from interrupting play.
 

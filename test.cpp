@@ -1,3 +1,5 @@
+#include "test_effects.hpp"
+#include "test_weather.hpp"
 #include "test_ui.hpp"
 #include "motion.hpp"
 #include "lake.hpp"
@@ -6,6 +8,8 @@
 #include <iostream>
 int main(){
     testUI();
+    testWeather();
+    testEffects();
     lake::Frame f;
     Wake wake;
     assert(!wake.dim(299999,300000,Signal::idle,false));

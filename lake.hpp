@@ -55,11 +55,15 @@ inline Sun sunAt(double hour){
 }
 
 struct Frame {
+    std::array<int,W> skyline{};
+    std::vector<unsigned char> foreground=std::vector<unsigned char>(W*H);
+    bool protect=false;
     std::vector<Color> pixels=std::vector<Color>(W*H,bg);
     void box(double x,double y,int w,int h,double a=1,Color col=ink){
         int left=std::lround(x),top=std::lround(y);
         for(int j=std::max(0,top);j<std::min(H,top+h);++j)
             for(int i=std::max(0,left);i<std::min(W,left+w);++i){
+                if(protect)foreground[j*W+i]=1;
                 auto &p=pixels[j*W+i];
                 p=mix(p,col,a);
             }
@@ -93,17 +97,17 @@ struct Frame {
         }
     }
 
-    void landscape(double hour){
+    void landscape(double hour,double cover=0){
         // Restart the same random sequence so the terrain stays fixed all day.
         int64_t seed=387;
         auto rnd=[&](){seed=seed*16807%2147483647;return seed/2147483647.;};
         double light=smooth((7.5-std::abs(hour-12))/3);
         double warm=1-smooth(std::abs(std::abs(hour-12)-6)/2);
-        double night=1-smooth((light-.02)/.44);
+        double night=(1-smooth((light-.02)/.44))*(1-cover);
         Color gold=mix(0xffda90,0xff976c,smooth((hour-10)/4));
         Color haze=mix(0x69edd4,gold,warm);
         const Sun sun=sunAt(hour);
-        const double sunlight=smooth(light*3);
+        const double sunlight=smooth(light*3)*(1-cover);
         for(int y=0;y<270;y+=2){
             double f=y/270.,edge=warm*exp(-pow((y-203)/62.,2));
             box(0,y,W,2,light*(.045+.6*f*f),0x52d0dc);
@@ -128,11 +132,13 @@ struct Frame {
         };
         if(sunlight>0)disk(sun.x,sun.y,sun.radius,sunlight,sun.tint);
         const int clouds[][3]={{-15,79,100},{26,146,145},{480,158,137},{550,88,120},{248,201,108}};
-        for(auto [x,y,w]:clouds){
+        if(!cover)for(auto [x,y,w]:clouds){
             for(int v=0;v<10;v++)
                 box(x+v*3+sin(v*1.7+x)*5,y-v*2,w*(1-v/11.),2,light*(.12+.12*cos(v)),haze);
             box(x-10,y+5,w+21,2,light*.36,haze);
         }
+        if(cover)box(0,0,W,270,cover*.32,bg);
+        skyline.fill(270);
         for(int k=0;k<3;k++){
             double y0=0;
             for(int x=0;x<W;x+=2){
@@ -140,6 +146,7 @@ struct Frame {
                 y0=.79*y0+(rnd()-.5)*5;
                 int y=2*floor((225+k*18-65*pow(std::abs(x-320)/320.,1.4)+14*sin(t/35)+8*sin(t/14)+y0)/2);
                 y=std::min(y,269);
+                skyline[x]=skyline[x+1]=std::min(skyline[x],y);
                 double opacity[]={.32+.17*light,.2+.1*light,.1+.04*light};
                 box(x,y,2,270-y,1,mix(bg,mix(ink,haze,light*.7),opacity[k]));
                 if(!k&&x%6==0)box(x,y,2,2,.48);
@@ -162,9 +169,11 @@ struct Frame {
         }
         auto pine=[&](int x,int y,int height){
             box(x-1,y-height,3,height,1,bg);
+            for(int p=std::max(0,x-1);p<std::min(W,x+2);p++)skyline[p]=std::min(skyline[p],y-height);
             for(int j=3;j<height*.91;j+=2){
                 int w=j*(.12+.1*rnd())+j%11*.32;
                 box(x-w,y-height+j,w*2+1,3,1,bg);
+                for(int p=std::max(0,x-w);p<std::min(W,x+w+1);p++)skyline[p]=std::min(skyline[p],y-height+j);
                 if(j%6==1)box(x+w,y-height+j,2,2,.38);
             }
         };
@@ -209,10 +218,12 @@ struct Frame {
             pixels[i]=out;
         }
     }
-    void draw(std::tm local,bool scan=true,bool glow=true,bool military=false){
+    void draw(std::tm local,bool scan=true,bool glow=true,bool military=false,double solarHour=-1,double cover=0){
         std::fill(pixels.begin(),pixels.end(),bg);
-        const double hour=local.tm_hour+local.tm_min/60.;
-        landscape(hour);
+        const double hour=solarHour<0?local.tm_hour+local.tm_min/60.:solarHour;
+        landscape(hour,cover);
+        std::fill(foreground.begin(),foreground.end(),0);
+        protect=true;
         char date[48],clock[8];
         strftime(date,sizeof date,"%A  %d %b",&local);
         strftime(clock,sizeof clock,military?"%H:%M":"%I:%M",&local);
@@ -231,6 +242,8 @@ struct Frame {
         if(!military)text(local.tm_hour<12?"AM":"PM",508,128,2,.85);
         text(date,320,169,2,.98,true,ink,2);
         text(">",28,328,2);
+        protect=false;
+        for(int y=327;y<344;y++)std::fill_n(foreground.begin()+y*W+43,12,1);
         if(glow)bloom();
         if(scan)for(int y=1;y<H;y+=2)box(0,y,W,1,.14,bg);
     }

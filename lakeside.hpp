@@ -1,5 +1,6 @@
 #pragma once
 #include "lake.hpp"
+#include "weather.hpp"
 #include <filesystem>
 #include <fstream>
 #include <cstdlib>
@@ -78,6 +79,9 @@ inline constexpr const char* commands[]={"WEATHER","TODAY","SETTINGS","ABOUT"};
 enum Key { Left=256,Right,Up,Down,Enter,Escape,Erase };
 
 struct UI {
+    meteo::Report report;
+    bool editing=false,fetching=false,failed=false;
+    string zip,request,notice;
     Page page=Lake;
     Settings prefs;
     string input;
@@ -85,7 +89,7 @@ struct UI {
     uint64_t lastKey=0;
     bool unknown=false,saveFailed=false;
     void home(){
-        page=Lake;input.clear();unknown=false;offset=0;pick=0;
+        page=Lake;editing=false;zip.clear();input.clear();unknown=false;offset=0;pick=0;
     }
     bool expire(uint64_t now){
         if(page==Lake||now-lastKey<uint64_t(idleSeconds[prefs[IdleReturn]])*1000)return false;
@@ -97,6 +101,15 @@ struct UI {
         lastKey=now;
         if(page==Lake){
             if(k==' ')page=Menu;
+            return false;
+        }
+        if(editing){
+            if(k==Escape){editing=false;zip.clear();}
+            else if(k==Erase&&!zip.empty())zip.pop_back();
+            else if(k>='0'&&k<='9'&&zip.size()<5)zip+=char(k);
+            else if(k==Enter&&zip.size()==5){
+                request=zip;zip.clear();editing=false;notice="LOOKING UP ZIP";
+            }
             return false;
         }
         if(k==Escape){
@@ -123,7 +136,11 @@ struct UI {
             if(k==Left||k==Right)offset=std::clamp(offset+step,-3650,3650);
             if(k=='T')offset=0;
         }else if(page==Preferences){
-            if(k==Up||k==Down)row=(row+step+Count)%Count;
+            if(k==Up||k==Down)row=(row+step+Count+1)%(Count+1);
+            if(row==Count){
+                if(k==Enter){editing=true;zip.clear();notice.clear();}
+                return false;
+            }
             if(k==Left||k==Right||k==Enter){
                 if(k==Enter&&row==Brightness&&prefs[row]==10)prefs.value[row]=0;
                 else prefs.change(row,k==Enter?1:step);
@@ -154,6 +171,9 @@ inline std::tm dayAt(std::tm day,int delta){
 inline string temperature(int f,bool metric){
     return to_string(metric?int(std::round((f-32)*5./9)):f);
 }
+inline string reading(double celsius,bool metric){
+    return to_string(int(std::round(metric?celsius:celsius*1.8+32)));
+}
 inline lake::Color phosphor(int tone){
     return tone==1?0xffbe61:tone==2?0xfff5da:lake::ink;
 }
@@ -176,28 +196,179 @@ struct Screen:lake::Frame {
             x+=width+61;
         }
     }
-    void weather(std::tm local,bool metric){
-        auto temp=[&](int f){return temperature(f,metric);};
-        text(temp(48)+(metric?"~C":"~F"),32,96,8);
-        const char* rain[]={"0000111100000","0001111110000","0111111111100","1111111111110",
-                            "1111111111111","0000000000000","0010010010000","0100100100000"};
-        for(int j=0;j<8;j++)for(int i=0;i<13;i++)
-            if(rain[j][i]=='1')box(217+i*4,104+j*4,4,4);
-        text("LIGHT RAIN",34,173,3);
-        text("HIGH "+temp(52)+"   LOW "+temp(41),34,216,2,.86);
-        text(metric?"WIND NW  13 KM/H":"WIND NW  8 MPH",34,249,2,.86);
-        box(293,86,2,178,.4);
-        text("NEXT THREE DAYS",325,90,2,.78);
-        const char* sky[]={"RAIN","CLOUDY","CLEAR"};
-        int hi[]={50,49,46},lo[]={42,38,35};
-        for(int i=0;i<3;i++){
-            int y=137+i*44;
-            text(format(dayAt(local,i+1),"%a"),325,y,2);
-            text(sky[i],390,y,2);
-            auto range=temp(hi[i])+" / "+temp(lo[i]);
-            text(range,610-int(range.size())*12,y,2);
+    void skyIcon(int code,bool daylight,int left=199,int topY=79,bool small=false){
+        // Keep the familiar cloud silhouette and vary the precipitation.
+        auto icon=meteo::condition(code);
+        if(icon=="--")return;
+        int cell=small?3:5;
+        auto dot=[&](int x,int y){box(left+x*cell,topY+y*cell,cell,cell);};
+        // Four-pixel cells leave a dark gap between foreground and sky.
+        if(icon=="MIXED"||icon=="ICE"||icon=="STORM"){
+            auto sprite=[&](int top,std::initializer_list<const char*> rows){
+                for(auto row:rows){
+                    for(int x=0;row[x];x++)
+                        if(row[x]=='#'){
+                            int size=small?2:4;
+                            box(left+(small?3:0)+x*size,topY+(small?2:0)+top*size,size,size);
+                        }
+                    ++top;
+                }
+            };
+            if(icon=="MIXED"){
+                if(daylight)sprite(0,{
+                    ".....#..........",
+                    ".#...#...#......",
+                    "..#.....#.......",
+                    "....###.........",
+                    "...#####........",
+                    "##.#####.##.....",
+                    "...####.........",
+                    "....##..........",
+                    "..#............."});
+                else sprite(0,{
+                    "....#...........",
+                    "....#......#....",
+                    "..#####...###...",
+                    "....#......#....",
+                    "....#...........",
+                    ".#............#.",
+                    "###.............",
+                    ".#.............."});
+                sprite(7,{
+                    "........###.....",
+                    ".......#####....",
+                    "....#########...",
+                    "...###########..",
+                    "..#############.",
+                    ".###############",
+                    ".###############",
+                    "..#############."});
+            }else{
+                sprite(0,{
+                    "......####......",
+                    ".....######.....",
+                    "..##########....",
+                    ".##############.",
+                    "################",
+                    ".##############."});
+                if(icon=="STORM")sprite(7,{
+                    ".......####.....",
+                    "......####......",
+                    ".....####.......",
+                    "....########....",
+                    ".......####.....",
+                    "......###.......",
+                    ".....##.........",
+                    "....#..........."});
+                else sprite(6,{
+                    "..###.####.###..",
+                    "..###.####.###..",
+                    "...#...##..###..",
+                    "...#...##...#...",
+                    ".......##...#...",
+                    ".......#....#...",
+                    ".......#........",
+                    ".......#........"});
+            }
+            return;
         }
-        text("SAMPLE FORECAST",430,316,2,.8);
+        if(icon=="CLEAR"||icon=="FAIR"){
+            if(daylight){
+                for(int y=-3;y<=3;y++)for(int x=-3;x<=3;x++)
+                    if(x*x+y*y<=10)dot(x+6,y+5);
+                for(int i:{-1,1}){
+                    dot(6+i*5,5);dot(6,5+i*5);
+                    for(int j:{-1,1})dot(6+i*4,5+j*4);
+                }
+            }else{
+                for(auto x:{2,6,10}){
+                    int y=x==6?1:5;
+                    dot(x,y);dot(x-1,y);dot(x+1,y);dot(x,y-1);dot(x,y+1);
+                }
+            }
+            return;
+        }
+        if(icon=="FOG"){
+            for(int i=0;i<4;i++)box(left+(i%2)*2*cell,topY+(i+1)*2*cell,11*cell,cell-1);
+            return;
+        }
+        const int widths[]={4,7,11,13,13};
+        for(int i=0;i<5;i++)for(int j=0;j<widths[i];j++)
+            dot((13-widths[i])/2+j,i+1);
+        if(icon=="RAIN"||icon=="DRIZZLE"){
+            for(int x:{3,7,11}){
+                dot(x,7);dot(x-1,8);
+                if(icon!="DRIZZLE")dot(x-2,9);
+            }
+        }else if(icon=="SNOW"){
+            for(int x:{1,5,9}){dot(x,7);dot(x+2,9);}
+        }
+    }
+    void clockWeather(const UI& ui,std::time_t now){
+        const auto& r=ui.report;
+        if(r.stale(now))return;
+        const bool metric=ui.prefs[Units];
+        const auto label=reading(r.celsius,metric)+(metric?"~C":"~F");
+        const int x=612-int(label.size())*24+4;
+        // Keep live conditions independent of the scene and weather preview keys.
+        const auto actual=*std::localtime(&now);
+        const auto solar=r.daylight(actual);
+        const int minutes=actual.tm_hour*60+actual.tm_min;
+        skyIcon(r.code,minutes>=solar.rise&&minutes<solar.set,x-51,309,true);
+        text(label,x,312,4);
+        for(int y=305;y<346;y++)
+            std::fill(foreground.begin()+y*lake::W+x-55,foreground.begin()+y*lake::W+617,1);
+    }
+    void weather(std::tm local,const UI& ui){
+        auto& r=ui.report;
+        auto now=std::time(nullptr);
+        bool metric=ui.prefs[Units],military=ui.prefs[Clock];
+        auto temp=[&](double c){return reading(c,metric);};
+        if(r.city.empty()){
+            text("SET LOCATION IN SETTINGS",320,161,3,1,true);
+            return;
+        }
+        text(r.city,336,30,2,.9,true);
+        auto sun=r.daylight(local);
+        auto at=[&](int m){
+            auto t=local;t.tm_hour=m/60;t.tm_min=m%60;
+            return format(t,military?"%H:%M":"%I:%M %p");
+        };
+        text("RISE "+at(sun.rise),32,257,2);
+        text("SET  "+at(sun.set),325,257,2);
+        text("OPEN-METEO",30,316,2,.78);
+        if(!r.hasData(now)){
+            text(ui.fetching?"UPDATING":"WEATHER UNAVAILABLE",320,150,3,1,true);
+            text("NO CACHED DATA",440,316,2,.85);
+            return;
+        }
+        int age=int(std::max(0.,std::difftime(now,r.stamp))/60);
+        string ageText=age<60?to_string(age)+" MIN":age<1440?to_string(age/60)+" HR":to_string(age/1440)+" DAYS";
+        string status=(ui.failed||r.stale(now)?"CACHED  ":"UPDATED  ")+ageText+" AGO";
+        text(status,610-int(status.size())*12,316,2,.85);
+        string current=temp(r.celsius)+(metric?"~C":"~F");
+        text(current,32,80,current.size()>4?5:7);
+        int minute=local.tm_hour*60+local.tm_min;
+        skyIcon(r.code,minute>=sun.rise&&minute<sun.set);
+        text(meteo::condition(r.code),34,144,3);
+        if(auto day=r.find(local))
+            text("HI "+temp(day->high)+"   LO "+temp(day->low),34,182,2,.95);
+        const char* compass[]={"N","NE","E","SE","S","SW","W","NW"};
+        string wind=compass[int(std::round(r.direction/45))%8];
+        wind+=" "+to_string(int(std::round(metric?r.wind:r.wind/1.609344)))+(metric?" KM/H":" MPH");
+        text("WIND "+wind,34,211,2,.86);
+        box(279,82,2,146,.4);
+        text("NEXT THREE DAYS",300,86,2,.8);
+        for(int i=0;i<3;i++){
+            int y=126+i*40;
+            auto t=dayAt(local,i+1);
+            text(format(t,"%a"),300,y,2);
+            if(auto day=r.find(t)){
+                text(meteo::condition(day->code),356,y,2);
+                auto range=temp(day->high)+" / "+temp(day->low);
+                text(range,610-int(range.size())*12,y,2);
+            }else text("--",356,y,2,.7);
+        }
     }
     void today(std::tm local,int offset,bool military){
         auto day=dayAt(local,offset);
@@ -222,27 +393,36 @@ struct Screen:lake::Frame {
         text("T TODAY    LEFT/RIGHT DAY",310,316,2);
     }
     void settings(const UI& ui){
-        for(int i=0;i<Count;i++){
-            int y=71+i*24;
-            if(i==ui.row)box(30,y,580,22);
+        for(int i=0;i<=Count;i++){
+            int y=67+i*22;
+            if(i==ui.row)box(30,y,580,21);
             auto color=i==ui.row?lake::bg:lake::ink;
-            text(names[i],44,y+4,2,1,false,color);
-            text(ui.prefs.label(i),328,y+4,2,1,false,color);
+            text(i==Count?"LOCATION":names[i],44,y+4,2,1,false,color);
+            string value=i==Count?(ui.report.city.empty()?"NOT SET":ui.report.city):ui.prefs.label(i);
+            if(i==Count&&ui.editing)value="ZIP  "+ui.zip+string(5-ui.zip.size(),'-');
+            text(value,328,y+4,2,1,false,color);
         }
-        text(ui.saveFailed?"SAVE FAILED":"UP/DOWN SELECT    LEFT/RIGHT CHANGE",30,316,2,.9);
+        string hint="UP/DOWN SELECT    LEFT/RIGHT CHANGE";
+        if(ui.row==Count)hint=ui.editing?"ENTER SAVE   ESC CANCEL":ui.notice.empty()?"ENTER TO SET US ZIP":ui.notice;
+        text(ui.saveFailed?"SAVE FAILED":hint,30,316,2,.9);
     }
-    void render(std::tm local,const UI& ui,bool scan=true,bool glow=true){
+    void render(std::tm local,const UI& ui,bool scan=true,bool glow=true,bool preview=false,double cover=0,std::time_t now=std::time(nullptr)){
         auto& p=ui.prefs;
-        if(ui.page==Lake)draw(local,false,false,p[Clock]);
+        double hour=local.tm_hour+local.tm_min/60.;
+        if(!preview&&!ui.report.city.empty())hour=ui.report.daylight(local).scene(local.tm_hour*60+local.tm_min);
+        if(ui.page==Lake){
+            draw(local,false,false,p[Clock],hour,cover);
+            clockWeather(ui,now);
+        }
         else{
             std::fill(pixels.begin(),pixels.end(),lake::bg);
             string title=ui.page==Menu?"PHOSPHOR":commands[ui.page-Weather];
             if(ui.page==Menu){
-                landscape(local.tm_hour+local.tm_min/60.);
+                landscape(hour);
                 menu(ui);
             }else{
                 box(30,293,580,2,.55);
-                if(ui.page==Weather)weather(local,p[Units]);
+                if(ui.page==Weather)weather(local,ui);
                 if(ui.page==Today){
                     title=ui.offset==0?"TODAY":ui.offset==-1?"YESTERDAY":ui.offset==1?"TOMORROW":"AGENDA";
                     today(local,ui.offset,p[Clock]);
@@ -250,7 +430,7 @@ struct Screen:lake::Frame {
                 if(ui.page==Preferences)settings(ui);
                 if(ui.page==About){
                     text("PHOSPHOR",320,102,5,1,true);
-                    text("VER. 0.2",320,152,2,.85,true);
+                    text("VER. 0.3",320,152,2,.85,true);
                     text("(C) 1982 IROKNEE",320,210,2,.9,true);
                     text("ALL RIGHTS RESERVED",320,235,2,.85,true);
                 }
