@@ -60,6 +60,9 @@ inline Sun sunAt(double hour){
 struct Frame {
     std::array<int,W> skyline{};
     int rippleStart=275;
+    bool moving=false;
+    double daylight=0;
+    std::vector<std::pair<int,int>> windows;
     std::vector<unsigned char> foreground=std::vector<unsigned char>(W*H);
     bool protect=false;
     std::vector<Color> pixels=std::vector<Color>(W*H,bg);
@@ -201,7 +204,7 @@ struct Frame {
                {200,274},{208,291},{246,306},{274,321},{290,334},{324,350},{336,361}},4);
         ridge({{308,361},{328,341},{362,331},{372,309},{412,294},{436,277},{462,273},{472,244},{492,238},{504,219},
                {564,217},{568,230},{604,220},{640,202}},4);
-        for(auto [x,y]:{Point{205,218},Point{222,210}}){
+        if(!moving)for(auto [x,y]:{Point{205,218},Point{222,210}}){
             for(int dx=-6;dx<=6;dx++)
                 box(x+dx,y-std::min(2,std::abs(dx)/2),1,dx%5?1:2,.88,deep);
         }
@@ -267,6 +270,7 @@ struct Frame {
             }
             block(x,ridge,2,shore-ridge,mix(glass,haze,.12));
         }
+        windows.clear();
         auto tower=[&](int x,int y,int w,int style){
             Color face=mix(glass,bg,.12*style);
             block(x,y,w,shore-y,face);
@@ -277,6 +281,7 @@ struct Frame {
             for(int j=y+4;j<shore-2;j+=5){
                 for(int i=x+3;i<x+w-2;i+=4){
                     int k=roll(16);
+                    if(moving&&k==1&&x>=390&&j<234)windows.emplace_back(i,j);
                     if(k<7)box(i,j,2,2,(.44+.08*k)*(1-.74*light),k<4?cityLight:ink);
                     else if(style==1)box(i,j,2,2,.18,haze);
                 }
@@ -343,11 +348,8 @@ struct Frame {
 
         // Pier lights and the Great Wheel.
         for(int x=0;x<W;x+=6)box(x,262+roll(3),3,2,.4+roll(6)*.1,cityLight);
-        for(int i=0;i<12;i++){
-            double a=i*3.14159265/6;
-            for(int j=0;j<19;j++)box(365+cos(a)*j,242+sin(a)*j,1,1,.6,steel);
-            box(364+cos(a)*19,241+sin(a)*19,3,3,.95,cityLight);
-        }
+        auto paint=[&](double x,double y,int w,int h,double a,Color c){box(x,y,w,h,a,c);};
+        if(!moving)wheel(paint,0,steel,cityLight);
         for(int i=0;i<128;i++)box(365+cos(i*.04909)*18,242+sin(i*.04909)*18,2,2,.85,ink);
         for(int i=0;i<24;i++)for(int side:{-1,1})box(365+side*i/3,242+i,2,2,1,steel);
         box(0,shore-2,W,2,1,bg);
@@ -365,23 +367,40 @@ struct Frame {
             for(int i=0;i<5;i++)box(roll(W),y,3+roll(20),1,.13+roll(20)*.01,haze);
             if(y%3)box(sun.x+roll(41)-25,y,4+roll(19),1,sunlight*.7,sun.tint);
         }
-        // Double-ended ferry, green vehicle deck and twin pilot houses.
-        for(int i=0;i<12;i++)box(93+roll(90),309+roll(5),18+roll(35),1,.48,haze);
-        for(int i=0;i<8;i++)box(181+i,303+i,106-2*i,1,1,bg);
-        box(182,303,104,3,1,0x27a479);
-        box(190,295,88,8,1,steel);
-        box(187,294,94,2,1,bg);
-        for(int x=193;x<277;x+=5)box(x,297,3,4,1,light>.6?glass:lamps);
-        for(int x:{200,254}){
-            box(x,288,14,6,1,steel);
-            box(x-1,287,16,2,1,bg);
-            box(x+2,289,10,3,1,glass);
+        if(!moving){
+            for(int i=0;i<12;i++)box(93+roll(90),309+roll(5),18+roll(35),1,.48,haze);
+            ferry(paint,light,steel,glass);
+            for(int i=0;i<12;i++)box(187+roll(81),311+roll(7),6+roll(16),1,.55,bg);
         }
-        box(229,283,10,11,1,bg);
-        box(229,286,10,3,1,0x27a479);
-        box(222,278,2,16,1,steel);
-        box(219,281,8,1,1,steel);
-        for(int i=0;i<12;i++)box(187+roll(81),311+roll(7),6+roll(16),1,.55,bg);
+    }
+
+    template<class Paint>
+    static void wheel(Paint paint,double angle,Color steel,Color cityLight){
+        for(int i=0;i<12;i++){
+            double a=angle+i*3.14159265/6;
+            for(int j=0;j<19;j++)paint(365+cos(a)*j,242+sin(a)*j,1,1,.6,steel);
+            paint(364+cos(a)*19,241+sin(a)*19,3,3,.95,cityLight);
+        }
+    }
+
+    // Double-ended ferry, green vehicle deck and twin pilot houses.
+    template<class Paint>
+    static void ferry(Paint paint,double light,Color steel,Color glass){
+        constexpr Color lamps=0xffd38d;
+        for(int i=0;i<8;i++)paint(181+i,303+i,106-2*i,1,1,bg);
+        paint(182,303,104,3,1,0x27a479);
+        paint(190,295,88,8,1,steel);
+        paint(187,294,94,2,1,bg);
+        for(int x=193;x<277;x+=5)paint(x,297,3,4,1,light>.6?glass:lamps);
+        for(int x:{200,254}){
+            paint(x,288,14,6,1,steel);
+            paint(x-1,287,16,2,1,bg);
+            paint(x+2,289,10,3,1,glass);
+        }
+        paint(229,283,10,11,1,bg);
+        paint(229,286,10,3,1,0x27a479);
+        paint(222,278,2,16,1,steel);
+        paint(219,281,8,1,1,steel);
     }
 
     // Crater Lake from the south rim. Keep the shoreline and the island
@@ -531,6 +550,7 @@ struct Frame {
         int64_t seed=387;
         auto rnd=[&](){seed=seed*16807%2147483647;return seed/2147483647.;};
         double light=smooth((7.5-std::abs(hour-12))/3);
+        daylight=light;
         double warm=1-smooth(std::abs(std::abs(hour-12)-6)/2);
         double night=(1-smooth((light-.02)/.44))*(1-cover);
         Color gold=mix(0xffda90,0xff976c,smooth((hour-10)/4));
@@ -562,7 +582,7 @@ struct Frame {
         if(sunlight>0)disk(sun.x,sun.y,sun.radius,sunlight,sun.tint);
         moon(phase,night);
         const int clouds[][3]={{-15,79,100},{26,146,145},{480,158,137},{550,88,120},{248,201,108}};
-        if(!cover)for(auto [x,y,w]:clouds){
+        if(!cover&&!moving)for(auto [x,y,w]:clouds){
             for(int v=0;v<10;v++)
                 box(x+v*3+sin(v*1.7+x)*5,y-v*2,w*(1-v/11.),2,light*(.12+.12*cos(v)),haze);
             box(x-10,y+5,w+21,2,light*.36,haze);

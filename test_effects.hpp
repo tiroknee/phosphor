@@ -56,3 +56,57 @@ inline void testEffects(){
     image<<"P6\n640 360\n255\n";
     for(auto pixel:clock.pixels)for(int shift:{16,8,0})image.put(char(pixel>>shift));
 }
+
+inline void testLiving(){
+    using namespace effects;
+    using namespace lakeside;
+    assert(Activity{}.interval()==0);
+    assert(Activity(lake::Lake,21,4,2.6).jumping());
+    assert(!Activity(lake::Lake,21,4,5).jumping());
+    assert(!Activity(lake::Seattle,21,4,2.6).jumping());
+    int jumps=0,flocks=0;
+    for(int s=0;s<1000;s++){
+        Activity a(lake::Lake,s,127);
+        jumps+=a.jumping();
+        flocks+=a.flock();
+    }
+    assert(jumps>=24&&jumps<=30&&flocks>200&&flocks<300);
+    Screen base;
+    Layer layer;
+    UI ui;
+    ui.report.stamp=1000;
+    ui.prefs.value[NextEvent]=1;
+    ui.agenda.stamp=1000;
+    ui.agenda.days["19700101"].push_back({60,3600,7200,"TEST APPOINTMENT"});
+    std::tm d{};d.tm_hour=11;d.tm_mday=1;
+    base.moving=true;
+    constexpr int size=lake::W*lake::H;
+    for(int scene:{lake::Lake,lake::Canyon,lake::Seattle}){
+        ui.prefs.value[Backdrop]=scene;
+        base.render(d,ui,true,true,false,0,1100);
+        auto capture=[&](Activity a){
+            auto p=layer.compose(base,{},2,lake::ink,true,0,a);
+            for(int i=0;i<size;i++)if(base.foreground[i])assert(p[i]==base.pixels[i]);
+            return std::vector<lake::Color>(p,p+size);
+        };
+        Activity a(scene,42,9,2.58);
+        auto frame=capture(a);
+        a.birds.age=-1;
+        auto noBirds=capture(a);
+        assert(frame!=noBirds);
+        a.fish.age=-1;
+        assert((noBirds!=capture(a))==(scene==lake::Lake));
+        auto later=capture(Activity(scene,53,9,9));
+        assert(frame!=later);
+        assert(frame==capture(Activity(scene,42,9,2.58)));
+        if(scene==lake::Seattle){
+            assert(!base.windows.empty());
+            assert(!std::equal(frame.begin()+270*640,frame.end(),later.begin()+270*640));
+        }
+        for(double t:{0.,.4,1.2,2.,3.2,4.4,6.5,16.,20.9}){
+            Activity sample(scene,t,91,t);
+            auto p=layer.compose(base,conditions({},1100,4),t,phosphor(1),false,0,sample);
+            for(int i=0;i<size;i++)if(base.foreground[i])assert(p[i]==base.pixels[i]);
+        }
+    }
+}

@@ -47,6 +47,10 @@ inline void testScenery(){
             assert(ui.prefs.save(file)&&ui.prefs.load(file)&&ui.prefs[Backdrop]==expected);
         }
     }
+    std::ofstream(file)<<"PHOSPHOR6 0 0 0 1 1 10 2 1 2 0 2 1 0 0 22 7";
+    assert(ui.prefs.load(file)&&ui.prefs[Animation]&&ui.prefs[Backdrop]==lake::Seattle);
+    ui.prefs.change(Animation,1);
+    assert(ui.prefs.save(file)&&ui.prefs.load(file)&&!ui.prefs[Animation]);
     ui=UI{};
     Screen screen;
     std::tm day{};

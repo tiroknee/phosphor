@@ -4,7 +4,7 @@ A landscape picture frame beside an Apple II doubles as a keyboard-driven comput
 
 ## Lake clock
 
-PHOSPHOR 0.6 uses a [systemd user service](README.md#standalone-pi) on the Pi. The console remains available for maintenance. Press Space at the clock to open [Lakeside](#lakeside-06).
+PHOSPHOR 0.7 uses a [systemd user service](README.md#standalone-pi) on the Pi. The console remains available for maintenance. Press Space at the clock to open [Lakeside](#lakeside-07).
 
 The sun rises gold over the left ridge, passes above the clock near solar noon and sets orange on the right. The reflection follows its horizontal position. The sun follows a smooth parabolic arc behind the clock digits. Live time follows the configured daylight interval. Keys 1–6 keep fixed reference scenes. At night, only stars light the sky. The default sky is moonless. The optional moon has no reflection.
 
@@ -17,6 +17,7 @@ The sun rises gold over the left ridge, passes above the clock near solar noon a
 | 5 | Dusk at 18:00 |
 | 6 | Night at 23:00 |
 | P | Preview the next pixel landscape |
+| A | Preview a flock and scene animation for 21 seconds. On Lake a fish jumps after two seconds. |
 | M | Toggle the moon phase preview |
 | W | Cycle clouds, rain, snow, storm, fog, clear and live weather |
 | 0 | Restore the saved scene, moon setting, live local time and weather |
@@ -72,7 +73,7 @@ On the Pi, a timed idle simulation changed HDMI DPMS to Off and the display cont
 2. Show local time and date with a large green pixel clock, dark background and generous margins. Check readability from across the room. Preview dawn, morning, noon, afternoon, dusk and night without changing the Pi clock. Check that the time and date stay readable in each scene.
 3. Use motion on BCM 17 to restore the clock from standby. Start with a configurable five-minute quiet interval. Keep the clock bright while motion is active. Keyboard activity also resets the dim timer. If the sensor is unavailable, keep the clock visible. Test repeated motion, quiet periods and keyboard wake.
 
-## Lakeside 0.6
+## Lakeside 0.7
 
 Space opens the Lakeside prompt over Lake. Keep the clock in the header. Show four selections in this order.
 
@@ -103,6 +104,26 @@ The private address (`google.ical`) and minimal cache (`agenda`) live beside the
 - Current conditions use 11 distinct pixel symbols. Partly cloudy shows a sun or stars behind a cloud. Storm uses a lightning bolt. Freezing drizzle and freezing rain use icicles. Run `make test` to compare the four revised symbols in `build/symbols.ppm`.
 - Weather shows the age of the current conditions. CACHED indicates a failed refresh or data older than two hours. Without a matching cache, the page shows an unavailable state. The clock and sun continue offline.
 - Solar timing uses the [NOAA solar equations](https://gml.noaa.gov/grad/solcalc/solareqns.PDF) with local date, coordinates and the UTC offset at local noon. Times are estimates rounded to the minute. With no location or no usable sunrise/sunset pair, the display uses 06:00 and 18:00. The optional moon fades under cloud cover.
+
+## Living landscapes
+
+The clock caches the terrain and text. Each animation frame starts with a clean copy, paints the scene details, then adds weather. The clock, date, prompt, conditions and appointment use a shared protection mask. Menus and photos skip this layer. Animation time pauses while dimmed or asleep.
+
+- All three scenes get irregular crossings of one to four birds, with a new flight in each 86-second window. Canyon birds have wider wings and a slower glide. Daylight brings drifting clouds and Canyon shadows. Shooting stars appear occasionally when the sky is dark and clear enough.
+- Lake adds shimmering highlights and mist. One fish jumps in each 111-second window. The body follows the tangent of an arc above open water east of Wizard Island, with expanding rings at takeoff and landing.
+- Seattle’s double-ended ferry crosses in alternating directions with a trailing wake. The Great Wheel turns slowly and a few downtown lights vary after dark.
+- The animation scheduler uses a random offset within each window. Drawing the same instant twice gives the same image. The renderer requests faster updates for short jumps, birds and meteors and fewer frames between appearances.
+
+### Pi 3 performance check
+
+The short KMSDRM comparison used the Lake noon preview at 1280×720 with a 60 Hz display, default visual settings and GPIO disabled. Each CPU sample covers six seconds of process time as a percentage of one core. The menu samples measure synthetic SDL Space events through the return from the first menu presentation. Physical keyboard and panel latency are outside this measurement.
+
+| Preview | 0.6 CPU | 0.7 CPU | 0.6 menu (ms) | 0.7 menu (ms) |
+| --- | ---: | ---: | --- | --- |
+| Clear | 3.2% | 10.8% | 139, 102, 103 | 139, 102, 103 |
+| Storm | 27.5% | 28.7% | 135, 102, 102 | 112, 102, 103 |
+
+These short runs are a baseline. They do not capture every random event or long-term load.
 
 ## Weather on the lake
 
@@ -148,9 +169,46 @@ Use Up and Down to select a row. Left and Right adjust the value. Enter cycles f
 | Night limit | Off | Off or 10–90% in 10% steps |
 | Night start | 10 PM | Local hour |
 | Night end | 7 AM | Local hour |
+| Animation | On | Off holds the landscapes and weather still. A temporarily previews animation. |
 | Location | Unset | US ZIP entry. Lookup requires a connection. |
 
 The command-line flags `--no-scan`, `--no-glow`, `--no-gpio` and `--idle` override the corresponding saved behavior for that run. The first ordinary key when dimmed or sleeping wakes the clock only. A second Space opens the menu.
+
+## Proposed roadmap to 1.0
+
+The goal for 1.0 is a frame that reads clearly across the room, rewards a closer look and runs unattended on the Pi 3. Keep the keyboard controls and offline clock usable with every optional integration disabled.
+
+### 0.7 — Living Landscapes
+
+- Start with a slow Seattle ferry crossing and a trailing wake. Check the clock, weather and appointment overlays before extending animation to other scenes.
+- Give Lake jumping fish, shimmering reflections and drifting mist. Add occasional birds to all three scenes. Let Canyon’s condors glide over moving cloud shadows. Try the Great Wheel, window lights and occasional shooting stars if the scenes still feel calm.
+- Add an animation switch. Pause motion during sleep and dimming. Compare CPU use and keyboard response with 0.6 on the Pi, including a storm preview.
+
+**Ready when** the three scenes stay legible and responsive on the wall, and turning animation off restores still landscapes.
+
+### 0.8 — Everyday controls
+
+- Make the second Settings page and preview keys easier to discover. Add a confirmed reset that preserves the location, calendar connection and photos.
+- Offer a privacy option that shows busy times without appointment titles.
+- Check contrast, long labels and clipping at 720p and 1080p. Evaluate subtle pixel shifts for static clock elements.
+
+**Ready when** someone can use the physical keyboard to change scenes, adjust brightness, hide titles, cancel a reset and return to the clock without a manual.
+
+### 0.9 — Unattended operation
+
+- Freeze features and run the Pi for a full week. Record crashes, memory growth, input lag and missed wakes.
+- Test cold power-up with and without Wi-Fi, clock correction after reconnect, stale data and recovery. Check an empty photo folder and an unreadable image.
+- Verify the full five-minute idle interval, repeated motion and keyboard wakes, overnight brightness recovery and intentional Ctrl+C exit.
+
+**Ready when** the frame recovers from interruptions without SSH, stale data is clearly identified and any offline timekeeping limits are documented.
+
+### 1.0 — Release
+
+- Fix issues found during the week on the wall. Verify a fresh installation and an upgrade from 0.6 with existing preferences and private files intact.
+- Publish setup, keyboard, privacy, troubleshooting and rollback instructions. Include previews made with sample data.
+- Run the full test suite and repeat the Pi startup and wake checks on the release commit before tagging `v1.0.0`.
+
+**After 1.0** revisit additional calendars, OAuth, a multi-day agenda, new landscapes and the hidden game. Keep these ideas in the backlog without making them release requirements.
 
 ## Follow-up backlog
 
@@ -172,7 +230,7 @@ The command-line flags `--no-scan`, `--no-glow`, `--no-gpio` and `--idle` overri
 ### Hardware and startup
 
 - [ ] Check wall readability, calibration, physical selection keys and Escape navigation. Test a full five-minute quiet interval and motion wake.
-- [ ] Measure CPU usage and input latency on the Pi. Verify the desktop SDL window on the Mac.
+- [ ] Check physical keyboard response on the Pi and verify the desktop SDL window on the Mac. See the [Pi performance check](#pi-3-performance-check) for the synthetic comparison.
 - [x] Enable the user service and verify automatic restart after a forced process failure. Verify cache retention during simulated connection failures and successful live updates afterward.
 - [x] Verify automatic startup after a reboot. The service started at 37 seconds, presented Lake at 1280×720 and 60 Hz at 42 seconds and refreshed weather before the first SSH login at 51 seconds. No service restarts were needed.
 - [ ] Verify a cold power cycle and check the time after offline boot.
