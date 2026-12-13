@@ -1,13 +1,14 @@
 #include <SDL3/SDL.h>
-#include "lakeside.hpp"
+#include "weather_worker.hpp"
 #include "motion.hpp"
+#include "effects.hpp"
 #include <charconv>
 #include <stdexcept>
 #include <iostream>
 #include <string_view>
 
 struct Options {
-    int pin=17,idle=0,seconds=0,preview=0;
+    int pin=17,idle=0,seconds=0,preview=0,sky=0;
     bool low=false,window=false,scan=true,glow=true,grid=false,simulate=false;
     Options(int argc,char** argv){
         for(int i=1;i<argc;i++){
@@ -25,6 +26,7 @@ struct Options {
             else if(arg=="--active-low")low=true;
             else if(arg=="--idle")idle=number(1,86400);
             else if(arg=="--seconds")seconds=number(1,86400);
+            else if(arg=="--weather")sky=number(0,6);
             else if(arg=="--scene")preview=number(0,lake::previewCount);
             else if(arg=="--window")window=true;
             else if(arg=="--no-scan")scan=false;
@@ -77,14 +79,18 @@ void run(Options o){
     SDL_HideCursor();
     int keyboards=0;
     SDL_free(SDL_GetKeyboards(&keyboards));
-    SDL_Log("PHOSPHOR 0.2 driver=%s renderer=%s keyboards=%d",driver,SDL_GetRendererName(r),keyboards);
+    SDL_Log("PHOSPHOR 0.3 driver=%s renderer=%s keyboards=%d",driver,SDL_GetRendererName(r),keyboards);
     Motion sensor(o.simulate?-1:o.pin,o.low);
     Wake wake;
     lakeside::Screen frame;
     lakeside::UI ui;
+    lakeside::WeatherWorker weather(ui);
     auto file=lakeside::preferences();
     if(ui.prefs.load(file))SDL_Log("Preferences loaded");
     else SDL_Log("Using default preferences");
+    effects::Layer animation;
+    uint64_t nextFrame=0,skyStart=0;
+    double previousCover=-1;
     auto start=SDL_GetTicks();
     int lastMinute=-1,oldSignal=-1;
     bool dirty=true,dim=false,blink=false,quit=false;
@@ -104,6 +110,11 @@ void run(Options o){
             if(ui.page==lakeside::Lake){
                 if(code==SDLK_ESCAPE){quit=true;continue;}
                 if(code==SDLK_G)o.grid=!o.grid;
+                if(code==SDLK_W||code==SDLK_0||code==SDLK_SPACE){
+                    o.sky=code==SDLK_W?(o.sky+1)%7:0;
+                    o.grid=false;skyStart=now;
+                    SDL_Log("Weather mode %s",effects::labels[o.sky]);
+                }
                 if(code>=SDLK_0&&code<=SDLK_0+lake::previewCount){
                     o.preview=code-SDLK_0;
                     o.grid=false;
@@ -111,6 +122,7 @@ void run(Options o){
                 if(code==SDLK_SPACE){o.grid=false;o.preview=0;}
             }
             int action=0;
+            if(code>=SDLK_0&&code<=SDLK_9)action=int(code);
             if(code>=SDLK_A&&code<=SDLK_Z)action='A'+int(code-SDLK_A);
             switch(code){
                 case SDLK_SPACE:action=' ';break;
@@ -130,6 +142,7 @@ void run(Options o){
             dirty=true;
         }
         if(quit)break;
+        if(weather.poll(ui,now))lastMinute=-1;
         if(ui.expire(now)){
             lastMinute=-1;
             SDL_Log("Idle return to Night Lake");
@@ -149,7 +162,10 @@ void run(Options o){
         auto wall=std::time(nullptr);
         auto local=*std::localtime(&wall);
         int minute=local.tm_yday*1440+local.tm_hour*60+local.tm_min;
-        if(lastMinute!=minute){
+        const bool lakeView=ui.page==lakeside::Lake&&!o.grid;
+        auto air=lakeView?effects::conditions(ui.report,wall,o.sky):effects::Air{};
+        bool refresh=lastMinute!=minute||air.cover!=previousCover;
+        if(refresh){
             local=lake::sceneTime(local,o.preview);
             static int loggedPage=-1,loggedScene=-1;
             if(loggedPage!=ui.page||loggedScene!=o.preview){
@@ -157,9 +173,19 @@ void run(Options o){
                         lakeside::commands[ui.page-lakeside::Weather],o.preview);
                 loggedPage=ui.page;loggedScene=o.preview;
             }
-            frame.render(local,ui,o.scan,o.glow);
-            check(SDL_UpdateTexture(tex,nullptr,frame.pixels.data(),lake::W*4));
-            lastMinute=minute;dirty=true;
+            frame.render(local,ui,o.scan,o.glow,o.preview!=0,air.cover,wall);
+            lastMinute=minute;
+            previousCover=air.cover;
+        }
+        int interval=dim?0:air.interval();
+        if(refresh||(interval&&now>=nextFrame)){
+            auto pixels=static_cast<const lake::Color*>(frame.pixels.data());
+            if(lakeView&&(o.sky||air.interval()))
+                pixels=animation.compose(frame,air,(now-skyStart)/1000.,
+                    lakeside::phosphor(ui.prefs[lakeside::Tone]),o.scan&&ui.prefs[lakeside::Scan],o.sky);
+            check(SDL_UpdateTexture(tex,nullptr,pixels,lake::W*4));
+            nextFrame=now+interval;
+            dirty=true;
         }
         bool cursor=!dim&&!o.grid&&ui.page<=lakeside::Menu&&now%1200<750;
         if(cursor!=blink){blink=cursor;dirty=true;}
@@ -195,7 +221,9 @@ void run(Options o){
             }
             dirty=false;
         }
-        SDL_WaitEventTimeout(nullptr,100);
+        auto elapsed=SDL_GetTicks()-start;
+        int delay=interval?int(std::min<uint64_t>(100,nextFrame>elapsed?nextFrame-elapsed:1)):100;
+        SDL_WaitEventTimeout(nullptr,delay);
     }
     SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(r);
