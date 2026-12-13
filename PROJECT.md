@@ -2,11 +2,11 @@
 
 A landscape picture frame beside an Apple II doubles as a keyboard-driven computer. From across the room it should feel calm and legible. Up close, a blinking prompt invites exploration. The visual reference is early home computing, with modern data, color and interaction.
 
-## Night Lake clock
+## Lake clock
 
-PHOSPHOR 0.5 uses a [systemd user service](README.md#standalone-pi) on the Pi. The console remains available for maintenance. Press Space at the clock to open [Lakeside](#lakeside-05).
+PHOSPHOR 0.6 uses a [systemd user service](README.md#standalone-pi) on the Pi. The console remains available for maintenance. Press Space at the clock to open [Lakeside](#lakeside-06).
 
-The sun rises gold over the left ridge, passes above the clock near solar noon and sets orange on the right. The reflection follows its horizontal position. The sun follows a smooth parabolic arc behind the clock digits. Live time follows the configured daylight interval. Keys 1–6 keep fixed reference scenes. At night, only stars light the sky. Keep the lake ripples without a moon reflection.
+The sun rises gold over the left ridge, passes above the clock near solar noon and sets orange on the right. The reflection follows its horizontal position. The sun follows a smooth parabolic arc behind the clock digits. Live time follows the configured daylight interval. Keys 1–6 keep fixed reference scenes. At night, only stars light the sky. The default sky is moonless. The optional moon has no reflection.
 
 | Key | Action |
 | --- | --- |
@@ -16,11 +16,13 @@ The sun rises gold over the left ridge, passes above the clock near solar noon a
 | 4 | Afternoon at 15:00 |
 | 5 | Dusk at 18:00 |
 | 6 | Night at 23:00 |
+| P | Preview the next pixel landscape |
+| M | Toggle the moon phase preview |
 | W | Cycle clouds, rain, snow, storm, fog, clear and live weather |
-| 0 | Restore live local time and weather |
+| 0 | Restore the saved scene, moon setting, live local time and weather |
 | G | Toggle the border and circle test |
 | Space | Open Lakeside and resume live time |
-| Escape | Stay on Night Lake. In Lakeside, go back one level. |
+| Escape | Stay on the clock. In Lakeside, go back one level. |
 | Ctrl+C | Exit to the console from any page |
 
 When sleeping or dimmed, the first ordinary key wakes the display. Ctrl+C still exits. By default, the sensor keeps the clock bright for five minutes after activity. If the input is unavailable, the clock stays bright. Sleep requests HDMI standby through SDL’s DRM descriptor. Dim reduces pixel brightness.
@@ -58,7 +60,7 @@ The local hardware log (`HARDWARE.md`, excluded from Git) contains wiring observ
 
 ## Pi 3 rendering
 
-Night Lake keeps the terrain fixed and varies sky color, sunlight, stars and reflections with local time. The display updates lighting once per minute. During HDMI standby the app pauses rendering, polls for motion and keys, and continues weather and calendar updates. Wake redraws the current minute.
+Lake keeps the terrain fixed and varies sky color, sunlight, stars and reflections with local time. The display updates lighting once per minute. During HDMI standby the app pauses rendering, polls for motion and keys, and continues weather and calendar updates. Wake redraws the current minute.
 
 The Pi build ran on SDL3 with KMSDRM and the OpenGL renderer at 1280×720 and 60 Hz. The service starts without waiting for the network. Weather and calendar helpers retain their last good caches and retry failed fetches after five minutes. The clock depends on the Pi’s system time, which can be inaccurate after a power loss until time sync succeeds.
 
@@ -66,13 +68,13 @@ On the Pi, a timed idle simulation changed HDMI DPMS to Off and the display cont
 
 ## Wall test — offline clock and motion wake
 
-1. Launch a fullscreen test from the Pi console. Log the selected driver, renderer, actual pixel dimensions and refresh rate. Draw a one-pixel border and circles to check cropping and aspect ratio. Escape should leave Night Lake running. Ctrl+C should restore the console.
+1. Launch a fullscreen test from the Pi console. Log the selected driver, renderer, actual pixel dimensions and refresh rate. Draw a one-pixel border and circles to check cropping and aspect ratio. Escape should leave the clock running. Ctrl+C should restore the console.
 2. Show local time and date with a large green pixel clock, dark background and generous margins. Check readability from across the room. Preview dawn, morning, noon, afternoon, dusk and night without changing the Pi clock. Check that the time and date stay readable in each scene.
 3. Use motion on BCM 17 to restore the clock from standby. Start with a configurable five-minute quiet interval. Keep the clock bright while motion is active. Keyboard activity also resets the dim timer. If the sensor is unavailable, keep the clock visible. Test repeated motion, quiet periods and keyboard wake.
 
-## Lakeside 0.5
+## Lakeside 0.6
 
-Space opens the Lakeside prompt over Night Lake. Keep the clock in the header. Show four selections in this order.
+Space opens the Lakeside prompt over Lake. Keep the clock in the header. Show four selections in this order.
 
 | Selection | Action |
 | --- | --- |
@@ -81,7 +83,7 @@ Space opens the Lakeside prompt over Night Lake. Keep the clock in the header. S
 | SETTINGS | Adjust display preferences and weather units. Imperial uses °F and mph. Metric uses °C and km/h. Apply the choice to current conditions and all forecast temperatures. |
 | ABOUT | Show PHOSPHOR, the version and the fictional (C) 1982 IROKNEE copyright line. Omit platform details. |
 
-Arrow keys select a command. Enter opens it. Typing its name and pressing Enter does the same. Escape returns from a page to Lakeside. Press Escape again to return to Night Lake. Holding Escape moves only one level.
+Arrow keys select a command. Enter opens it. Typing its name and pressing Enter does the same. Escape returns from a page to Lakeside. Press Escape again to return to the clock. Holding Escape moves only one level.
 
 ## Today
 
@@ -100,19 +102,29 @@ The private address (`google.ical`) and minimal cache (`agenda`) live beside the
 - An asynchronous Python helper requests the [Open-Meteo forecast](https://open-meteo.com/en/docs) with city coordinates and time zone at startup and every 30 minutes. Failed requests retry after five minutes. The last successful `forecast` file is replaced atomically. A city change invalidates mismatched data. Missing days show dashes.
 - Current conditions use 11 distinct pixel symbols. Partly cloudy shows a sun or stars behind a cloud. Storm uses a lightning bolt. Freezing drizzle and freezing rain use icicles. Run `make test` to compare the four revised symbols in `build/symbols.ppm`.
 - Weather shows the age of the current conditions. CACHED indicates a failed refresh or data older than two hours. Without a matching cache, the page shows an unavailable state. The clock and sun continue offline.
-- Solar timing uses the [NOAA solar equations](https://gml.noaa.gov/grad/solcalc/solareqns.PDF) with local date, coordinates and the UTC offset at local noon. Times are estimates rounded to the minute. With no location or no usable sunrise/sunset pair, the display uses 06:00 and 18:00. The moonless landscape remains independent of precipitation.
+- Solar timing uses the [NOAA solar equations](https://gml.noaa.gov/grad/solcalc/solareqns.PDF) with local date, coordinates and the UTC offset at local noon. Times are estimates rounded to the minute. With no location or no usable sunrise/sunset pair, the display uses 06:00 and 18:00. The optional moon fades under cloud cover.
 
 ## Weather on the lake
 
 The lower-right corner shows the current temperature and condition symbol in the selected units and phosphor color. The icon uses the actual local daylight interval even during scene previews. The live readout is hidden for missing reports or readings older than two hours. Weather still shows the age of cached data. The preview label appears at bottom center.
 
-Night Lake uses the latest condition code and wind. The Weather page always shows the actual report, even while previewing an effect. Press W at the clock to cycle through previews. Combine W with 1–6 to see each effect at different times of day. Press 0 or open Lakeside to cancel both previews. Previews never change the forecast cache.
+Lake, Canyon and Seattle use the latest condition code and wind. The Weather page always shows the actual report, even while previewing an effect. Press W at the clock to cycle through previews. Combine W with 1–6 to see each effect at different times of day. Press 0 or open Lakeside to cancel both previews. Previews never change the forecast cache.
 
 - The cloud layers drift at different speeds. The east-west wind component affects cloud movement and precipitation. Fog forms low bands over the foothills and lake.
 - Rain and drizzle make ripples. Freezing rain uses the rain animation and keeps the ice symbol on Weather. Snow falls at different depths. Storms include rain and a brief distant bolt without a full-screen flash.
 - The animation is illustrative. A lightning bolt does not indicate a detected strike. The first storm preview bolt appears after about 1.5 seconds and repeats every 31 seconds.
 - No report or a report older than two hours restores the original time-based landscape. Animation pauses when dimmed or outside the clock. The clock, date and prompt are protected from moving pixels.
 - For a timed storm preview use `./build/phosphor --weather 4 --seconds 10`. Values 1–6 follow the W sequence and 0 means live.
+
+## Scenes and night mode
+
+The three pixel scenes share the day and night cycle, clock, live weather and optional moon. Lake takes its cue from [Crater Lake, Oregon](https://www.nps.gov/media/webcam/view.htm?id=BAB9400D-C123-A696-F87EB5B6A61F30D6). Wizard Island sits left of center below a snowy caldera rim. The water shifts from cobalt in daylight to deep green at night. Canyon draws inspiration from [Lipan Point on the South Rim](https://www.nps.gov/places/000/lipan-point.htm), with layered cliffs, a juniper and the Colorado River below. Seattle looks across Puget Sound toward the Space Needle, downtown, the Great Wheel and Mount Rainier, with a ferry in the foreground. Rotate Art selects a scene based on the current Unix time divided by the configured interval. Preview keys leave preferences untouched.
+
+The moon uses an offline approximation of lunar elongation. It shows a waxing or waning disk at a fixed position at night. Its placement is decorative and does not track local moonrise or altitude. The four December 2026 test instants come from the [US Naval Observatory phase table](https://aa.usno.navy.mil/api/moon/phases/year?year=2026).
+
+[Photo setup](README.md#local-photos) is optional. The helper opens only nonhidden JPEG and PNG files up to 50 megapixels in the album, skipping symlinks. The SDL worker receives a single 640×360 RGB image over a pipe. No filenames, photo cache or metadata go into the repository. The image remains in memory until replacement or a scene change. Time and weather previews temporarily show the landscape. Photos keep the clock, temperature and optional appointment, with a dark gradient behind the text. Sky animation pauses on photos.
+
+Night Limit follows local time, independently of previews. It can only lower brightness. The start hour is inclusive and the end hour exclusive. Equal hours disable the cap. Motion dimming scales the result further and HDMI sleep still takes priority. Menus retain their normal brightness.
 
 ## Settings and persistence
 
@@ -129,7 +141,13 @@ Use Up and Down to select a row. Left and Right adjust the value. Enter cycles f
 | Motion | Sleep | Sleep requests HDMI standby. Dim keeps video active. Off or missing GPIO keeps the display awake. Earlier On settings upgrade to Sleep. |
 | Idle after | 5 minutes | 1, 5, 10, 15 or 30 minutes since the last key or motion. Applies to the clock only. |
 | Idle return | 2 minutes | 30 seconds, 1, 2 or 5 minutes since the last key. Motion never extends a Lakeside session. |
-| Next on clock | Off | Show the next timed appointment and title on Night Lake. Existing settings upgrade with this off. |
+| Next on clock | Off | Show the next timed appointment and title on the clock. Existing settings upgrade with this off. |
+| Scene | Lake | Lake, Canyon, Seattle, Rotate Art or Photos |
+| Rotate every | 5 minutes | 1, 5, 10, 15, 30 or 60 minutes |
+| Moon phase | Off | Show the approximate phase in the night sky |
+| Night limit | Off | Off or 10–90% in 10% steps |
+| Night start | 10 PM | Local hour |
+| Night end | 7 AM | Local hour |
 | Location | Unset | US ZIP entry. Lookup requires a connection. |
 
 The command-line flags `--no-scan`, `--no-glow`, `--no-gpio` and `--idle` override the corresponding saved behavior for that run. The first ordinary key when dimmed or sleeping wakes the clock only. A second Space opens the menu.
@@ -138,7 +156,7 @@ The command-line flags `--no-scan`, `--no-glow`, `--no-gpio` and `--idle` overri
 
 ### Settings and display
 
-- [ ] Night mode with scheduled evening brightness and automatic morning recovery, independent of motion dimming.
+- [x] Night mode with scheduled evening brightness and automatic morning recovery, independent of motion dimming.
 - [ ] Screen protection with small periodic pixel shifts. Test the edges for clipping at 720p and 1080p.
 - [ ] Restore defaults with confirmation. Reset preferences while preserving personal data and calendar connections.
 - [ ] Week start on Sunday or Monday if a multi-day view returns. Keep Today as the default.
@@ -148,7 +166,7 @@ The command-line flags `--no-scan`, `--no-glow`, `--no-gpio` and `--idle` overri
 
 - [x] Verify a live Google Calendar on the Pi and pick up a newly added invite.
 - [ ] Consider multiple calendars, hidden titles and OAuth for accounts without a private iCal address.
-- [ ] Rotate personal photographs and original pixel scenes.
+- [x] Rotate personal photographs and original pixel scenes.
 - [ ] Add an original game behind a secret command. Pause on keyboard inactivity and keep motion from interrupting play.
 
 ### Hardware and startup
@@ -156,5 +174,5 @@ The command-line flags `--no-scan`, `--no-glow`, `--no-gpio` and `--idle` overri
 - [ ] Check wall readability, calibration, physical selection keys and Escape navigation. Test a full five-minute quiet interval and motion wake.
 - [ ] Measure CPU usage and input latency on the Pi. Verify the desktop SDL window on the Mac.
 - [x] Enable the user service and verify automatic restart after a forced process failure. Verify cache retention during simulated connection failures and successful live updates afterward.
-- [x] Verify automatic startup after a reboot. The service started at 37 seconds, presented Night Lake at 1280×720 and 60 Hz at 42 seconds and refreshed weather before the first SSH login at 51 seconds. No service restarts were needed.
+- [x] Verify automatic startup after a reboot. The service started at 37 seconds, presented Lake at 1280×720 and 60 Hz at 42 seconds and refreshed weather before the first SSH login at 51 seconds. No service restarts were needed.
 - [ ] Verify a cold power cycle and check the time after offline boot.

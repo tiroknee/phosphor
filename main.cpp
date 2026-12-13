@@ -1,6 +1,7 @@
 #include <SDL3/SDL.h>
 #include "weather_worker.hpp"
 #include "agenda_worker.hpp"
+#include "photo_worker.hpp"
 #include "motion.hpp"
 #include "display_power.hpp"
 #include "effects.hpp"
@@ -81,7 +82,7 @@ void run(Options o){
     SDL_HideCursor();
     int keyboards=0;
     SDL_free(SDL_GetKeyboards(&keyboards));
-    SDL_Log("PHOSPHOR 0.5 driver=%s renderer=%s keyboards=%d",driver,SDL_GetRendererName(r),keyboards);
+    SDL_Log("PHOSPHOR 0.6 driver=%s renderer=%s keyboards=%d",driver,SDL_GetRendererName(r),keyboards);
     DisplayPower power(win);
     Motion sensor(o.simulate?-1:o.pin,o.low);
     Wake wake;
@@ -89,6 +90,7 @@ void run(Options o){
     lakeside::UI ui;
     lakeside::WeatherWorker weather(ui);
     lakeside::AgendaWorker calendar;
+    lakeside::PhotoWorker photos;
     auto file=lakeside::preferences();
     if(ui.prefs.load(file))SDL_Log("Preferences loaded");
     else SDL_Log("Using default preferences");
@@ -155,7 +157,7 @@ void run(Options o){
         if(calendar.poll(ui,now))lastMinute=-1;
         if(ui.expire(now)){
             lastMinute=-1;
-            SDL_Log("Idle return to Night Lake");
+            SDL_Log("Idle return to Lake");
         }
         Signal state=!ui.prefs[lakeside::MotionOn]?Signal::missing:
                      o.simulate?Signal::idle:sensor.read();
@@ -172,6 +174,8 @@ void run(Options o){
         // Avoid page flips on a disabled CRTC. Keep polling input and both
         // data workers while the monitor sleeps.
         bool standby=dim&&ui.prefs[lakeside::MotionOn]==2;
+        bool album=ui.page==lakeside::Lake&&!o.grid&&!o.preview&&!o.sky&&ui.artPreview<0;
+        if(photos.poll(ui,now,album&&!standby))lastMinute=-1;
         if(power.sleep(standby)){
             if(!standby)throw std::runtime_error("Could not wake HDMI");
             lastMinute=-1;
@@ -180,9 +184,11 @@ void run(Options o){
         }
         auto wall=std::time(nullptr);
         auto local=*std::localtime(&wall);
+        int hour=local.tm_hour;
         int minute=local.tm_yday*1440+local.tm_hour*60+local.tm_min;
         const bool lakeView=ui.page==lakeside::Lake&&!o.grid;
-        auto air=lakeView?effects::conditions(ui.report,wall,o.sky):effects::Air{};
+        bool photo=album&&ui.scene(wall)==lake::Photos&&!ui.photo.empty();
+        auto air=lakeView&&!photo?effects::conditions(ui.report,wall,o.sky):effects::Air{};
         bool refresh=lastMinute!=minute||air.cover!=previousCover;
         if(refresh){
             local=lake::sceneTime(local,o.preview);
@@ -218,7 +224,7 @@ void run(Options o){
                 float scale=std::min(w/640.f,h/360.f);
                 if(scale>=1)scale=std::floor(scale);
                 SDL_FRect dest{(w-640*scale)/2,(h-360*scale)/2,640*scale,360*scale};
-                Uint8 level=ui.level(dim);
+                Uint8 level=ui.level(dim,hour);
                 check(SDL_SetTextureColorMod(tex,level,level,level));
                 check(SDL_RenderTexture(r,tex,nullptr,&dest));
                 if(blink){
@@ -242,7 +248,7 @@ void run(Options o){
         }
         auto elapsed=SDL_GetTicks()-start;
         int delay=interval?int(std::min<uint64_t>(100,nextFrame>elapsed?nextFrame-elapsed:1)):100;
-        SDL_WaitEventTimeout(nullptr,delay);
+        SDL_WaitEventTimeout(nullptr,photos.busy()?std::min(delay,3):delay);
     }
     power.sleep(false);
     SDL_DestroyTexture(tex);

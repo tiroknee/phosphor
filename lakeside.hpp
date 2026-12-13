@@ -12,11 +12,14 @@ namespace fs=std::filesystem;
 using std::string;
 using std::to_string;
 
-enum Setting { Units, Tone, Clock, Scan, Glow, Brightness, MotionOn, DimAfter, IdleReturn, NextEvent, Count };
+enum Setting { Units, Tone, Clock, Scan, Glow, Brightness, MotionOn, DimAfter, IdleReturn, NextEvent, Backdrop, Rotation, Moon, NightLevel, NightStart, NightEnd, Count };
+inline constexpr int rotationMinutes[]={1,5,10,15,30,60};
+inline constexpr const char* scenes[]={"LAKE","CANYON","SEATTLE","ROTATE ART","PHOTOS"};
 inline constexpr int dimMinutes[]={1,5,10,15,30};
 inline constexpr int idleSeconds[]={30,60,120,300};
 inline constexpr const char* names[]={"UNITS","PHOSPHOR","CLOCK","SCANLINES","GLOW",
-    "BRIGHTNESS","MOTION","IDLE AFTER","IDLE RETURN","NEXT ON CLOCK"};
+    "BRIGHTNESS","MOTION","IDLE AFTER","IDLE RETURN","NEXT ON CLOCK",
+    "SCENE","ROTATE EVERY","MOON PHASE","NIGHT LIMIT","NIGHT START","NIGHT END"};
 
 inline fs::path preferences(){
     const char* base=std::getenv("XDG_CONFIG_HOME");
@@ -27,16 +30,27 @@ inline fs::path preferences(){
 }
 
 struct Settings {
-    std::array<int,Count> value{0,0,0,1,1,10,2,1,2,0};
-    static constexpr int choices[Count]={2,3,2,2,2,11,3,5,4,2};
+    std::array<int,Count> value{0,0,0,1,1,10,2,1,2,0,0,1,0,0,22,7};
+    static constexpr int choices[Count]={2,3,2,2,2,11,3,5,4,2,lake::SceneCount,6,2,10,24,24};
     int operator[](int i) const{return value.at(i);}
     void change(int i,int step){
         int n=choices[i];
         value[i]=i==Brightness?std::clamp(value[i]+step,0,n-1):(value[i]+n+step)%n;
     }
+    uint64_t rotationMs()const{return 60000ULL*rotationMinutes[value[Rotation]];}
+    bool atNight(int hour)const{
+        int start=value[NightStart],end=value[NightEnd];
+        return start>end?hour>=start||hour<end:hour>=start&&hour<end;
+    }
     string label(int i)const{
         int v=value[i];
         switch(i){
+            case Backdrop:return scenes[v];
+            case Rotation:return to_string(rotationMinutes[v])+" MIN";
+            case NightLevel:return v?to_string(v*10)+"%":"OFF";
+            case NightStart:case NightEnd:
+                if(value[Clock])return (v<10?"0":"")+to_string(v)+":00";
+                return to_string((v+11)%12+1)+(v<12?":00 AM":":00 PM");
             case Units:return v?"METRIC   ~C  KM/H":"IMPERIAL ~F  MPH";
             case Tone:return v==0?"GREEN":v==1?"AMBER":"PAPERWHITE";
             case Clock:return v?"24 HOUR":"12 HOUR";
@@ -50,12 +64,22 @@ struct Settings {
     bool load(const fs::path& file){
         std::ifstream in(file);
         string version;
-        if(!(in>>version)||(version!="PHOSPHOR1"&&version!="PHOSPHOR2"&&version!="PHOSPHOR3"))return false;
+        if(!(in>>version)||version.size()!=9||version.compare(0,8,"PHOSPHOR")!=0||
+           version.back()<'1'||version.back()>'6')return false;
+        int schema=version.back()-'0';
         auto parsed=Settings{}.value;
-        int fields=version=="PHOSPHOR1"?int(NextEvent):int(Count);
-        for(int i=0;i<fields;++i)
-            if(!(in>>parsed[i])||parsed[i]<0||parsed[i]>=choices[i])return false;
-        if(version!="PHOSPHOR3"&&parsed[MotionOn]==1)parsed[MotionOn]=2;
+        int fields=schema==1?int(NextEvent):schema<4?int(Backdrop):int(Count);
+        for(int i=0;i<fields;++i){
+            int limit=choices[i]+(i==Backdrop&&schema==5?1:0);
+            if(!(in>>parsed[i])||parsed[i]<0||parsed[i]>=limit)return false;
+        }
+        if(schema<=2&&parsed[MotionOn]==1)parsed[MotionOn]=2;
+        // Older scene lists included a retired landscape in slot 1.
+        // Map it to Lake and preserve each remaining selection.
+        if(schema==4){
+            constexpr int legacy[]={lake::Lake,lake::Lake,lake::Canyon,lake::Rotate,lake::Photos};
+            parsed[Backdrop]=legacy[parsed[Backdrop]];
+        }else if(schema==5&&parsed[Backdrop]>0)--parsed[Backdrop];
         if(in>>version)return false;
         value=parsed;
         return true;
@@ -68,7 +92,7 @@ struct Settings {
         auto temp=file;
         temp+=".tmp";
         std::ofstream out(temp);
-        out<<"PHOSPHOR3";
+        out<<"PHOSPHOR6";
         for(int v:value)out<<' '<<v;
         out<<'\n';
         out.close();
@@ -85,6 +109,14 @@ enum Key { Left=256,Right,Up,Down,Enter,Escape,Erase };
 struct UI {
     meteo::Report report;
     Agenda agenda;
+    std::vector<lake::Color> photo;
+    bool photoMissing=false,moonPreview=false;
+    int artPreview=-1;
+    int scene(std::time_t now)const{
+        if(artPreview>=0)return artPreview;
+        if(prefs[Backdrop]==lake::Rotate)return int((now/(prefs.rotationMs()/1000))%lake::Rotate);
+        return prefs[Backdrop];
+    }
     bool refreshAgenda=false;
     int scroll=0;
     bool editing=false,fetching=false,failed=false;
@@ -107,6 +139,10 @@ struct UI {
     bool press(int k,uint64_t now){
         lastKey=now;
         if(page==Lake){
+            if(k=='P')artPreview=artPreview>=0?(artPreview+1)%lake::Rotate:
+                prefs[Backdrop]>=lake::Rotate?lake::Lake:(prefs[Backdrop]+1)%lake::Rotate;
+            if(k=='M')moonPreview=!moonPreview;
+            if(k=='0'||k==' '){artPreview=-1;moonPreview=false;}
             if(k==' ')page=Menu;
             return false;
         }
@@ -160,8 +196,9 @@ struct UI {
         return false;
     }
     // Preserve a readable path back to settings even at zero clock brightness.
-    int level(bool dim)const{
+    int level(bool dim,int hour=12)const{
         int v=page==Lake?prefs[Brightness]:std::max(3,prefs[Brightness]);
+        if(page==Lake&&prefs[NightLevel]&&prefs.atNight(hour))v=std::min(v,prefs[NightLevel]);
         return (dim?64:255)*v/10;
     }
 };
@@ -439,8 +476,10 @@ struct Screen:lake::Frame {
         text("R SYNC   T TODAY   LEFT/RIGHT DAY",216,316,2,.92);
     }
     void settings(const UI& ui){
-        for(int i=0;i<=Count;i++){
-            int y=66+i*20;
+        int first=ui.row<Backdrop?0:int(Backdrop);
+        text(first?"2/2":"1/2",320,30,2,.8,true);
+        for(int i=first;i<(first?int(Count)+1:int(Backdrop));i++){
+            int y=66+(i-first)*21;
             if(i==ui.row)box(30,y,580,20);
             auto color=i==ui.row?lake::bg:lake::ink;
             text(i==Count?"LOCATION":names[i],44,y+4,2,1,false,color);
@@ -449,6 +488,10 @@ struct Screen:lake::Frame {
             text(value,328,y+4,2,1,false,color);
         }
         string hint="UP/DOWN SELECT    LEFT/RIGHT CHANGE";
+        if(ui.row==Backdrop&&ui.prefs[Backdrop]==lake::Photos)
+            hint=ui.photoMissing?"NO PHOTOS / CHECK ALBUM":"ALBUM   PICTURES/PHOSPHOR";
+        if(ui.row==NightLevel||ui.row==NightStart||ui.row==NightEnd)
+            hint=ui.prefs[NightStart]==ui.prefs[NightEnd]?"SAME HOURS DISABLE NIGHT LIMIT":"LIMIT CLOCK BRIGHTNESS AT NIGHT";
         if(ui.row==Count)hint=ui.editing?"ENTER SAVE   ESC CANCEL":ui.notice.empty()?"ENTER TO SET US ZIP":ui.notice;
         text(ui.saveFailed?"SAVE FAILED":hint,30,316,2,.9);
     }
@@ -457,7 +500,10 @@ struct Screen:lake::Frame {
         double hour=local.tm_hour+local.tm_min/60.;
         if(!preview&&!ui.report.city.empty())hour=ui.report.daylight(local).scene(local.tm_hour*60+local.tm_min);
         if(ui.page==Lake){
-            draw(local,false,false,p[Clock],hour,cover);
+            int scene=ui.scene(now);
+            auto photo=scene==lake::Photos&&!ui.photo.empty()&&!preview&&!weatherPreview?&ui.photo:nullptr;
+            double phase=(bool(p[Moon])!=ui.moonPreview)?lake::lunarAngle(now):0;
+            draw(local,false,false,p[Clock],hour,cover,scene,phase,photo);
             clockWeather(ui,now);
             if(!preview&&!weatherPreview)clockAgenda(ui,now);
         }
@@ -477,7 +523,7 @@ struct Screen:lake::Frame {
                 if(ui.page==Preferences)settings(ui);
                 if(ui.page==About){
                     text("PHOSPHOR",320,102,5,1,true);
-                    text("VER. 0.5",320,152,2,.85,true);
+                    text("VER. 0.6",320,152,2,.85,true);
                     text("(C) 1982 IROKNEE",320,210,2,.9,true);
                     text("ALL RIGHTS RESERVED",320,235,2,.85,true);
                 }

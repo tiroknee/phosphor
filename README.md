@@ -1,14 +1,28 @@
 # PHOSPHOR
 
-A keyboard-driven picture frame for the Raspberry Pi. Night Lake is an offline pixel clock with a landscape that changes throughout the day.
+A keyboard-driven picture frame for the Raspberry Pi. The clock works offline and the landscape changes throughout the day.
 
-## Lakeside 0.5
+## Lakeside 0.6
 
 The clock draws a 640×360 landscape and scales it to the display. The sun travels behind the digits and reflects on the lake. The star field stays fixed at night. Sunrise and sunset are calculated offline after the first location lookup.
 
-Press **Space** to open Lakeside. Use arrows and Enter or type **WEATHER**, **TODAY**, **SETTINGS** or **ABOUT**. Escape goes back one level. Today shows a [read-only Google Calendar](#google-calendar). Night Lake shows the latest temperature and weather symbol in the lower-right corner. Weather shows current conditions, a three-day outlook and local sunrise and sunset.
+Press **Space** to open Lakeside. Use arrows and Enter or type **WEATHER**, **TODAY**, **SETTINGS** or **ABOUT**. Escape goes back one level. Today shows a [read-only Google Calendar](#google-calendar). The clock shows the latest temperature and weather symbol in the lower-right corner. Weather shows current conditions, a three-day outlook and local sunrise and sunset.
 
 Settings save on edit. Use Up and Down to choose a preference and Left and Right to adjust it. See [settings and persistence](PROJECT.md#settings-and-persistence) for defaults and storage.
+
+## Scenes and night mode
+
+At the clock, press **P** to cycle through Canyon, Seattle and Lake. Lake is inspired by Crater Lake and Wizard Island in Oregon. Press **M** to toggle a preview of the current moon phase. Try **6** for night. **0** or **Space** clears previews without saving them.
+
+For persistent changes, open **Settings** and scroll to page 2. Press Up from Units to jump to the bottom. Select **Scene** to choose one landscape, Rotate Art or Photos. **Rotate Every** defaults to five minutes. **Moon Phase** is off by default.
+
+**Night Limit** caps clock brightness between **Night Start** and **Night End** in local time. Choose 30% for a dimmer clock from 10 PM to 7 AM with the default hours. Leave the limit off to use normal brightness throughout the day.
+
+### Local photos
+
+Run `make photos` on the display machine to create an isolated Pillow environment and the album directory. This requires Python 3 with venv support. Place JPEG or PNG files directly in `~/Pictures/PHOSPHOR/` on that machine. Keep `photos.py` beside `weather.py`. Select **Photos** in Settings. Only put pictures in this folder that you want visible on the display.
+
+The helper reads files locally in filename order, applies orientation and center-crops to 16:9. It skips unsupported and unreadable files. Missing or empty albums fall back to Lake and retry after 30 seconds. See [scene details](PROJECT.md#scenes-and-night-mode).
 
 ## Google Calendar
 
@@ -24,7 +38,7 @@ build/calendar-env/bin/python -B agenda.py --connect
 
 Open **TODAY**. Left and Right change the day, Up and Down scroll, **T** returns to today and **R** refreshes immediately. The footer shows the last successful sync age. Finished events dim and **NEXT** marks the next timed appointment.
 
-To show that appointment on Night Lake, enable **Settings → Next on clock**. This makes the title visible to anyone near the display. The default is off.
+To show that appointment on the clock, enable **Settings → Next on clock**. This makes the title visible to anyone near the display. The default is off.
 See [Today](PROJECT.md#today) for cache details. To remove the local address and appointments, run `build/calendar-env/bin/python -B agenda.py --disconnect`. Reset a leaked address in Google Calendar.
 
 ## Location
@@ -66,6 +80,6 @@ To return to manual operation, use `systemctl --user disable --now phosphor`. If
 
 ## Tests
 
-Run `make test` with a C++17 compiler, Make and Python 3.9+. With the optional calendar environment installed, this also tests recurrence, date boundaries and offline access. Weather tests use fixtures and simulated network failures. This checks scene selection, daylight motion, clock layering, repeatable rendering and simulated wake behavior without SDL or a Pi. It also tests menu navigation, preferences and idle return, and writes scene and page previews under `build/`.
+Run `make test` with a C++17 compiler, Make and Python 3.9+. This checks night scheduling, lunar phases and landscape rendering. Run `make photos` first to include the photo tests. With the optional calendar environment installed, this also tests recurrence, date boundaries and offline access. Weather tests use fixtures and simulated network failures. This checks scene selection, daylight motion, clock layering, repeatable rendering and simulated wake behavior without SDL or a Pi. It also tests menu navigation, preferences and idle return, and writes scene and page previews under `build/`.
 
 See [the project plan](PROJECT.md) for options, hardware checks and the [follow-up backlog](PROJECT.md#follow-up-backlog).

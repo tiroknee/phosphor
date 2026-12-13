@@ -3,7 +3,7 @@ ifeq ($(shell uname -s),Linux)
 DRM_FLAGS = $(shell pkg-config --exists libdrm && echo -DPHOSPHOR_DRM && pkg-config --cflags --libs libdrm)
 endif
 
-build/phosphor: main.cpp display_power.hpp lake.hpp motion.hpp lakeside.hpp agenda.hpp effects.hpp weather.hpp weather_worker.hpp agenda_worker.hpp
+build/phosphor: main.cpp display_power.hpp photo_worker.hpp lake.hpp scenery.hpp motion.hpp lakeside.hpp agenda.hpp effects.hpp weather.hpp weather_worker.hpp agenda_worker.hpp
 	mkdir -p build
 	$(CXX) $(CXXFLAGS) main.cpp -o $@ $$(pkg-config --cflags --libs sdl3) $(DRM_FLAGS)
 
@@ -11,9 +11,10 @@ build/phosphor: main.cpp display_power.hpp lake.hpp motion.hpp lakeside.hpp agen
 test: build/test
 	./build/test
 	python3 -B test_weather.py
+	@if test -x build/photo-env/bin/python; then build/photo-env/bin/python -B test_photos.py; else echo "Skipping optional photo tests (run make photos)"; fi
 	@if test -x build/calendar-env/bin/python; then build/calendar-env/bin/python -B test_agenda.py; else echo "Skipping optional calendar tests (run make calendar)"; fi
 
-build/test: test.cpp test_ui.hpp lake.hpp motion.hpp lakeside.hpp agenda.hpp effects.hpp weather.hpp test_weather.hpp test_effects.hpp
+build/test: test.cpp test_ui.hpp test_scenery.hpp lake.hpp scenery.hpp motion.hpp lakeside.hpp agenda.hpp effects.hpp weather.hpp test_weather.hpp test_effects.hpp
 	mkdir -p build
 	$(CXX) $(CXXFLAGS) test.cpp -o $@
 
@@ -21,3 +22,9 @@ build/test: test.cpp test_ui.hpp lake.hpp motion.hpp lakeside.hpp agenda.hpp eff
 calendar:
 	python3 -m venv build/calendar-env
 	build/calendar-env/bin/python -m pip install -r requirements-calendar.in
+
+.PHONY: photos
+photos:
+	python3 -m venv build/photo-env
+	build/photo-env/bin/python -m pip install "Pillow>=10"
+	mkdir -p "$(HOME)/Pictures/PHOSPHOR"
