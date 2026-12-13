@@ -2,13 +2,25 @@
 
 A keyboard-driven picture frame for the Raspberry Pi. The clock works offline and the landscape changes throughout the day.
 
-## Lakeside 0.7
+## Lakeside 0.8
 
 The clock draws a 640×360 landscape and scales it to the display. The sun travels behind the digits and reflects on the lake. The star field stays fixed at night. Sunrise and sunset are calculated offline after the first location lookup.
 
 Press **Space** to open Lakeside. Use arrows and Enter or type **WEATHER**, **TODAY**, **SETTINGS** or **ABOUT**. Escape goes back one level. Today shows a [read-only Google Calendar](#google-calendar). The clock shows the latest temperature and weather symbol in the lower-right corner. Weather shows current conditions, a three-day outlook and local sunrise and sunset.
 
-Settings save on edit. Use Up and Down to choose a preference and Left and Right to adjust it. See [settings and persistence](PROJECT.md#settings-and-persistence) for defaults and storage.
+Press **Tab** at the Lakeside menu for a list of clock keys. Escape returns to the menu.
+
+In **Settings**, press **Tab** to cycle pages or jump directly with **1–3**. Up and Down select a row. Left, Right or Enter adjust the value. Settings save on edit.
+
+| Key | Page | Common adjustments |
+| --- | --- | --- |
+| 1 | Display | Units, clock format, brightness, phosphor color and optional pixel shift |
+| 2 | Scenes | Landscape, rotation, animation, moon and night brightness |
+| 3 | System | Motion, idle timers, calendar privacy, reset and location |
+
+**Pixel Shift** moves the clock and its readouts one logical pixel every five minutes. The landscape stays put. This option is off by default.
+
+To reset preferences, choose **System → Restore Defaults**, press **Enter** to review, then **Y** to confirm. **N** or **Escape** cancels. Your location, calendar connection, photos and Hide Titles choice are preserved. See [settings and persistence](PROJECT.md#settings-and-persistence) for defaults and storage.
 
 ## Living landscapes
 
@@ -22,7 +34,7 @@ In normal use, flocks and fish appear at irregular intervals. Seattle has a ferr
 
 At the clock, press **P** to cycle through Canyon, Seattle and Lake. Lake is inspired by Crater Lake and Wizard Island in Oregon. Press **M** to toggle a preview of the current moon phase. Try **6** for night. **0** or **Space** clears previews without saving them.
 
-For persistent changes, open **Settings** and scroll to page 2. Press Up from Units to jump to the bottom. Select **Scene** to choose one landscape, Rotate Art or Photos. **Rotate Every** defaults to five minutes. **Moon Phase** is off by default.
+For persistent changes, open **Settings** and press **2**. Select **Scene** to choose one landscape, Rotate Art or Photos. **Rotate Every** defaults to five minutes. **Moon Phase** is off by default.
 
 **Night Limit** caps clock brightness between **Night Start** and **Night End** in local time. Choose 30% for a dimmer clock from 10 PM to 7 AM with the default hours. Leave the limit off to use normal brightness throughout the day.
 
@@ -46,7 +58,9 @@ build/calendar-env/bin/python -B agenda.py --connect
 
 Open **TODAY**. Left and Right change the day, Up and Down scroll, **T** returns to today and **R** refreshes immediately. The footer shows the last successful sync age. Finished events dim and **NEXT** marks the next timed appointment.
 
-To show that appointment on the clock, enable **Settings → Next on clock**. This makes the title visible to anyone near the display. The default is off.
+Enable **Settings → System → Hide Titles** to show **BUSY** in place of names on TODAY and the clock. Times remain visible. This affects the display only. The local agenda cache still contains shortened titles.
+
+**System → Next on Clock** shows the next appointment on the clock. Both switches default to off.
 See [Today](PROJECT.md#today) for cache details. To remove the local address and appointments, run `build/calendar-env/bin/python -B agenda.py --disconnect`. Reset a leaked address in Google Calendar.
 
 ## Location
