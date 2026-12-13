@@ -2,13 +2,30 @@
 
 A keyboard-driven picture frame for the Raspberry Pi. Night Lake is an offline pixel clock with a landscape that changes throughout the day.
 
-## Weather and daylight 0.3
+## Lakeside 0.4
 
 The clock draws a 640×360 landscape and scales it to the display. The sun travels behind the digits and reflects on the lake. The star field stays fixed at night. Sunrise and sunset are calculated offline after the first location lookup.
 
-Press **Space** to open Lakeside. Use arrows and Enter or type **WEATHER**, **TODAY**, **SETTINGS** or **ABOUT**. Escape goes back one level. Today still uses sample appointments. Night Lake shows the latest temperature and weather symbol in the lower-right corner. Weather shows current conditions, a three-day outlook and local sunrise and sunset.
+Press **Space** to open Lakeside. Use arrows and Enter or type **WEATHER**, **TODAY**, **SETTINGS** or **ABOUT**. Escape goes back one level. Today shows a [read-only Google Calendar](#google-calendar). Night Lake shows the latest temperature and weather symbol in the lower-right corner. Weather shows current conditions, a three-day outlook and local sunrise and sunset.
 
 Settings save on edit. Use Up and Down to choose a preference and Left and Right to adjust it. See [settings and persistence](PROJECT.md#settings-and-persistence) for defaults and storage.
+
+## Google Calendar
+
+Run `make calendar` once on the display computer to install the optional Python packages in `build/calendar-env`. On Debian this requires `python3-venv`. Keep `agenda.py` beside `weather.py`.
+
+In Google Calendar on a computer, open **Settings → Settings for my calendars → your calendar → Integrate calendar**. Copy the [Secret address in iCal format](https://support.google.com/calendar/answer/37648?hl=en). Keep it private. Anyone with this address can read the calendar. Some managed accounts disable this option.
+
+From the project folder on the display computer, run the following and paste the address at the hidden prompt.
+
+```sh
+build/calendar-env/bin/python -B agenda.py --connect
+```
+
+Open **TODAY**. Left and Right change the day, Up and Down scroll, **T** returns to today and **R** refreshes immediately. The footer shows the last successful sync age. Finished events dim and **NEXT** marks the next timed appointment.
+
+To show that appointment on Night Lake, enable **Settings → Next on clock**. This makes the title visible to anyone near the display. The default is off.
+See [Today](PROJECT.md#today) for cache details. To remove the local address and appointments, run `build/calendar-env/bin/python -B agenda.py --disconnect`. Reset a leaked address in Google Calendar.
 
 ## Location
 
@@ -31,6 +48,6 @@ At the clock, press **1–6** to preview dawn through night, **W** to cycle thro
 
 ## Tests
 
-Run `make test` with a C++17 compiler, Make and Python 3.9+. Weather tests use fixtures and simulated network failures. This checks scene selection, daylight motion, clock layering, repeatable rendering and simulated wake behavior without SDL or a Pi. It also tests menu navigation, preferences and idle return, and writes scene and page previews under `build/`.
+Run `make test` with a C++17 compiler, Make and Python 3.9+. With the optional calendar environment installed, this also tests recurrence, date boundaries and offline access. Weather tests use fixtures and simulated network failures. This checks scene selection, daylight motion, clock layering, repeatable rendering and simulated wake behavior without SDL or a Pi. It also tests menu navigation, preferences and idle return, and writes scene and page previews under `build/`.
 
 See [the project plan](PROJECT.md) for options, hardware checks and the [follow-up backlog](PROJECT.md#follow-up-backlog).

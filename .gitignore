@@ -4,3 +4,8 @@
 .DS_Store
 .env
 .env.*
+
+*.ical
+*.ics
+/agenda
+__pycache__/

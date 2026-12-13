@@ -1,6 +1,7 @@
 #pragma once
 #include "lake.hpp"
 #include "weather.hpp"
+#include "agenda.hpp"
 #include <filesystem>
 #include <fstream>
 #include <cstdlib>
@@ -11,11 +12,11 @@ namespace fs=std::filesystem;
 using std::string;
 using std::to_string;
 
-enum Setting { Units, Tone, Clock, Scan, Glow, Brightness, MotionOn, DimAfter, IdleReturn, Count };
+enum Setting { Units, Tone, Clock, Scan, Glow, Brightness, MotionOn, DimAfter, IdleReturn, NextEvent, Count };
 inline constexpr int dimMinutes[]={1,5,10,15,30};
 inline constexpr int idleSeconds[]={30,60,120,300};
 inline constexpr const char* names[]={"UNITS","PHOSPHOR","CLOCK","SCANLINES","GLOW",
-    "BRIGHTNESS","MOTION","DIM AFTER","IDLE RETURN"};
+    "BRIGHTNESS","MOTION","DIM AFTER","IDLE RETURN","NEXT ON CLOCK"};
 
 inline fs::path preferences(){
     const char* base=std::getenv("XDG_CONFIG_HOME");
@@ -26,8 +27,8 @@ inline fs::path preferences(){
 }
 
 struct Settings {
-    std::array<int,Count> value{0,0,0,1,1,10,1,1,2};
-    static constexpr int choices[Count]={2,3,2,2,2,11,2,5,4};
+    std::array<int,Count> value{0,0,0,1,1,10,1,1,2,0};
+    static constexpr int choices[Count]={2,3,2,2,2,11,2,5,4,2};
     int operator[](int i) const{return value.at(i);}
     void change(int i,int step){
         int n=choices[i];
@@ -48,9 +49,10 @@ struct Settings {
     bool load(const fs::path& file){
         std::ifstream in(file);
         string version;
-        if(!(in>>version)||version!="PHOSPHOR1")return false;
-        auto parsed=value;
-        for(int i=0;i<Count;++i)
+        if(!(in>>version)||(version!="PHOSPHOR1"&&version!="PHOSPHOR2"))return false;
+        auto parsed=Settings{}.value;
+        int fields=version=="PHOSPHOR1"?int(NextEvent):int(Count);
+        for(int i=0;i<fields;++i)
             if(!(in>>parsed[i])||parsed[i]<0||parsed[i]>=choices[i])return false;
         if(in>>version)return false;
         value=parsed;
@@ -64,7 +66,7 @@ struct Settings {
         auto temp=file;
         temp+=".tmp";
         std::ofstream out(temp);
-        out<<"PHOSPHOR1";
+        out<<"PHOSPHOR2";
         for(int v:value)out<<' '<<v;
         out<<'\n';
         out.close();
@@ -80,6 +82,9 @@ enum Key { Left=256,Right,Up,Down,Enter,Escape,Erase };
 
 struct UI {
     meteo::Report report;
+    Agenda agenda;
+    bool refreshAgenda=false;
+    int scroll=0;
     bool editing=false,fetching=false,failed=false;
     string zip,request,notice;
     Page page=Lake;
@@ -129,12 +134,15 @@ struct UI {
             }
             if(k==Enter){
                 if(!input.empty()&&input!=commands[pick])unknown=true;
-                else {page=Page(Weather+pick);row=offset=0;}
+                else {page=Page(Weather+pick);scroll=row=offset=0;}
                 input.clear();
             }
         }else if(page==Today){
+            if(k=='R'&&agenda.connected&&!agenda.updating)refreshAgenda=true;
             if(k==Left||k==Right)offset=std::clamp(offset+step,-3650,3650);
             if(k=='T')offset=0;
+            if(k=='T'||k==Left||k==Right)scroll=0;
+            if(k==Up||k==Down)scroll=std::max(0,scroll+step);
         }else if(page==Preferences){
             if(k==Up||k==Down)row=(row+step+Count+1)%(Count+1);
             if(row==Count){
@@ -304,6 +312,21 @@ struct Screen:lake::Frame {
             for(int x:{1,5,9}){dot(x,7);dot(x+2,9);}
         }
     }
+    void clockAgenda(const UI& ui,std::time_t now){
+        const auto& a=ui.agenda;
+        if(!ui.prefs[NextEvent]||a.failed||!a.stamp||now-a.stamp>=1200)return;
+        auto event=a.upcoming(now);
+        if(!event)return;
+        auto actual=*std::localtime(&now);
+        auto start=*std::localtime(&event->start);
+        string date=format(start,"%Y%m%d")==format(actual,"%Y%m%d")?"":format(start,"%b %d ");
+        string label="NEXT  "+date+format(start,ui.prefs[Clock]?"%H:%M":"%I:%M %p");
+        int width=12*int(std::max(label.size(),event->title.size()));
+        box(68,302,width+14,45,.82,lake::bg);
+        text(label,75,308,2,.78);
+        text(event->title,75,327,2);
+        for(int y=302;y<347;++y)std::fill_n(foreground.begin()+y*lake::W+68,width+14,1);
+    }
     void clockWeather(const UI& ui,std::time_t now){
         const auto& r=ui.report;
         if(r.stale(now))return;
@@ -370,32 +393,53 @@ struct Screen:lake::Frame {
             }else text("--",356,y,2,.7);
         }
     }
-    void today(std::tm local,int offset,bool military){
+    void today(std::tm local,UI& ui,std::time_t now){
+        int offset=ui.offset;
         auto day=dayAt(local,offset);
         text(format(day,"%A"),132,88,3,1,true);
         text(format(day,"%d"),132,132,13,1,true);
         text(format(day,"%b %Y"),132,248,2,.88,true,lake::ink,2);
         box(244,84,2,186,.45);
-        struct Event {int delta,hour,minute;const char* title;};
-        constexpr Event demo[]={{-2,18,30,"DINNER WITH FRIENDS"},{-1,8,0,"COFFEE"},
-            {-1,15,30,"LIBRARY PICKUP"},{0,9,30,"FARMERS MARKET"},{0,14,0,"APPLE II CLUB"},
-            {0,19,0,"MOVIE NIGHT"},{1,10,30,"BRUNCH AT THE CAFE"},{1,16,0,"WALK BY THE LAKE"},
-            {2,9,0,"DESIGN REVIEW"},{2,13,30,"PROJECT CHECK-IN"}};
-        int y=87;
-        for(auto ev:demo)if(ev.delta==offset){
-            day.tm_hour=ev.hour;day.tm_min=ev.minute;
-            text(format(day,military?"%H:%M":"%I:%M %p"),276,y,2,.78);
-            text(ev.title,276,y+23,3);
-            y+=66;
+        const auto& agenda=ui.agenda;
+        auto date=format(day,"%Y%m%d");
+        auto it=agenda.days.find(date);
+        int count=it==agenda.days.end()?0:int(it->second.size());
+        ui.scroll=std::min(ui.scroll,std::max(0,count-3));
+        if(!agenda.connected)text("CONNECT CALENDAR",430,167,3,.8,true);
+        else if(!agenda.stamp)text(agenda.failed?"UNAVAILABLE":"UPDATING",430,167,3,.8,true);
+        else if(date<agenda.first||date>=agenda.limit)text("OUTSIDE SYNC RANGE",430,167,3,.8,true);
+        else if(!count)text("NO EVENTS",430,167,3,.8,true);
+        const auto* next=agenda.upcoming(now);
+        for(int i=ui.scroll;i<std::min(ui.scroll+3,count);++i){
+            const auto& ev=it->second[i];
+            int y=80+65*(i-ui.scroll);
+            bool done=offset<0||ev.finished(now);
+            bool upcoming=&ev==next;
+            if(upcoming){
+                box(260,y,4,44);
+                text("NEXT",555,y,2);
+            }
+            day.tm_hour=std::max(0,ev.minute)/60;day.tm_min=std::max(0,ev.minute)%60;
+            text(ev.minute==-2?"CONTINUED":ev.minute==-1?"ALL DAY":
+                 format(day,ui.prefs[Clock]?"%H:%M":"%I:%M %p"),276,y,2,done?.49:upcoming?1:.78);
+            text(ev.title,276,y+23,ev.title.size()>18?2:3,done?.49:1);
         }
-        if(y==87)text("NO EVENTS",442,167,3,.8,true);
-        text("SAMPLE AGENDA",30,316,2,.8);
-        text("T TODAY    LEFT/RIGHT DAY",310,316,2);
+        if(count>3)text("UP/DOWN "+to_string(ui.scroll+1)+"-"+to_string(ui.scroll+3)+"/"+to_string(count),276,270,2,.85);
+        auto age=std::max<long long>(0,(now-agenda.stamp)/60);
+        string status="NOT CONNECTED";
+        if(agenda.updating||ui.refreshAgenda)status="SYNCING";
+        else if(agenda.stamp){
+            string elapsed=age<60?to_string(age)+"M":age<1440?to_string(age/60)+"H":to_string(age/1440)+"D";
+            if(agenda.failed||age>=20)status="CACHED "+elapsed;
+            else status=age?"SYNC "+elapsed+" AGO":"JUST SYNCED";
+        }else if(agenda.connected)status="SYNC FAILED";
+        text(status,30,316,2,.85);
+        text("R SYNC   T TODAY   LEFT/RIGHT DAY",216,316,2,.92);
     }
     void settings(const UI& ui){
         for(int i=0;i<=Count;i++){
-            int y=67+i*22;
-            if(i==ui.row)box(30,y,580,21);
+            int y=66+i*20;
+            if(i==ui.row)box(30,y,580,20);
             auto color=i==ui.row?lake::bg:lake::ink;
             text(i==Count?"LOCATION":names[i],44,y+4,2,1,false,color);
             string value=i==Count?(ui.report.city.empty()?"NOT SET":ui.report.city):ui.prefs.label(i);
@@ -406,13 +450,14 @@ struct Screen:lake::Frame {
         if(ui.row==Count)hint=ui.editing?"ENTER SAVE   ESC CANCEL":ui.notice.empty()?"ENTER TO SET US ZIP":ui.notice;
         text(ui.saveFailed?"SAVE FAILED":hint,30,316,2,.9);
     }
-    void render(std::tm local,const UI& ui,bool scan=true,bool glow=true,bool preview=false,double cover=0,std::time_t now=std::time(nullptr)){
+    void render(std::tm local,UI& ui,bool scan=true,bool glow=true,bool preview=false,double cover=0,std::time_t now=std::time(nullptr),bool weatherPreview=false){
         auto& p=ui.prefs;
         double hour=local.tm_hour+local.tm_min/60.;
         if(!preview&&!ui.report.city.empty())hour=ui.report.daylight(local).scene(local.tm_hour*60+local.tm_min);
         if(ui.page==Lake){
             draw(local,false,false,p[Clock],hour,cover);
             clockWeather(ui,now);
+            if(!preview&&!weatherPreview)clockAgenda(ui,now);
         }
         else{
             std::fill(pixels.begin(),pixels.end(),lake::bg);
@@ -425,12 +470,12 @@ struct Screen:lake::Frame {
                 if(ui.page==Weather)weather(local,ui);
                 if(ui.page==Today){
                     title=ui.offset==0?"TODAY":ui.offset==-1?"YESTERDAY":ui.offset==1?"TOMORROW":"AGENDA";
-                    today(local,ui.offset,p[Clock]);
+                    today(local,ui,now);
                 }
                 if(ui.page==Preferences)settings(ui);
                 if(ui.page==About){
                     text("PHOSPHOR",320,102,5,1,true);
-                    text("VER. 0.3",320,152,2,.85,true);
+                    text("VER. 0.4",320,152,2,.85,true);
                     text("(C) 1982 IROKNEE",320,210,2,.9,true);
                     text("ALL RIGHTS RESERVED",320,235,2,.85,true);
                 }
