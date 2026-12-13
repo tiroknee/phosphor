@@ -2,13 +2,21 @@
 
 A keyboard-driven picture frame for the Raspberry Pi. The clock works offline and the landscape changes throughout the day.
 
-## Lakeside 0.6
+## Lakeside 0.7
 
 The clock draws a 640×360 landscape and scales it to the display. The sun travels behind the digits and reflects on the lake. The star field stays fixed at night. Sunrise and sunset are calculated offline after the first location lookup.
 
 Press **Space** to open Lakeside. Use arrows and Enter or type **WEATHER**, **TODAY**, **SETTINGS** or **ABOUT**. Escape goes back one level. Today shows a [read-only Google Calendar](#google-calendar). The clock shows the latest temperature and weather symbol in the lower-right corner. Weather shows current conditions, a three-day outlook and local sunrise and sunset.
 
 Settings save on edit. Use Up and Down to choose a preference and Left and Right to adjust it. See [settings and persistence](PROJECT.md#settings-and-persistence) for defaults and storage.
+
+## Living landscapes
+
+At the clock, press **P** to choose a landscape for preview, then **A** for a 21-second animation preview. Birds cross all three skies. On Lake, a fish jumps about two seconds after you press **A**. Try **6** for night and **W** for weather. **0** returns to live mode.
+
+In normal use, flocks and fish appear at irregular intervals. Seattle has a ferry crossing, a turning Great Wheel and changing window lights. Lake has moving reflections and mist. Canyon has gliding condors and traveling shadows. Watch for occasional shooting stars on clear nights.
+
+**Settings → Animation** on page 2 turns landscape and weather motion on or off. Motion pauses while the display is dimmed or asleep. Photos stay still. Animation and the **Motion** sensor setting are independent.
 
 ## Scenes and night mode
 

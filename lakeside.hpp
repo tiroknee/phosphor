@@ -12,14 +12,14 @@ namespace fs=std::filesystem;
 using std::string;
 using std::to_string;
 
-enum Setting { Units, Tone, Clock, Scan, Glow, Brightness, MotionOn, DimAfter, IdleReturn, NextEvent, Backdrop, Rotation, Moon, NightLevel, NightStart, NightEnd, Count };
+enum Setting { Units, Tone, Clock, Scan, Glow, Brightness, MotionOn, DimAfter, IdleReturn, NextEvent, Backdrop, Rotation, Moon, NightLevel, NightStart, NightEnd, Animation, Count };
 inline constexpr int rotationMinutes[]={1,5,10,15,30,60};
 inline constexpr const char* scenes[]={"LAKE","CANYON","SEATTLE","ROTATE ART","PHOTOS"};
 inline constexpr int dimMinutes[]={1,5,10,15,30};
 inline constexpr int idleSeconds[]={30,60,120,300};
 inline constexpr const char* names[]={"UNITS","PHOSPHOR","CLOCK","SCANLINES","GLOW",
     "BRIGHTNESS","MOTION","IDLE AFTER","IDLE RETURN","NEXT ON CLOCK",
-    "SCENE","ROTATE EVERY","MOON PHASE","NIGHT LIMIT","NIGHT START","NIGHT END"};
+    "SCENE","ROTATE EVERY","MOON PHASE","NIGHT LIMIT","NIGHT START","NIGHT END","ANIMATION"};
 
 inline fs::path preferences(){
     const char* base=std::getenv("XDG_CONFIG_HOME");
@@ -30,8 +30,8 @@ inline fs::path preferences(){
 }
 
 struct Settings {
-    std::array<int,Count> value{0,0,0,1,1,10,2,1,2,0,0,1,0,0,22,7};
-    static constexpr int choices[Count]={2,3,2,2,2,11,3,5,4,2,lake::SceneCount,6,2,10,24,24};
+    std::array<int,Count> value{0,0,0,1,1,10,2,1,2,0,0,1,0,0,22,7,1};
+    static constexpr int choices[Count]={2,3,2,2,2,11,3,5,4,2,lake::SceneCount,6,2,10,24,24,2};
     int operator[](int i) const{return value.at(i);}
     void change(int i,int step){
         int n=choices[i];
@@ -65,10 +65,10 @@ struct Settings {
         std::ifstream in(file);
         string version;
         if(!(in>>version)||version.size()!=9||version.compare(0,8,"PHOSPHOR")!=0||
-           version.back()<'1'||version.back()>'6')return false;
+           version.back()<'1'||version.back()>'7')return false;
         int schema=version.back()-'0';
         auto parsed=Settings{}.value;
-        int fields=schema==1?int(NextEvent):schema<4?int(Backdrop):int(Count);
+        int fields=schema==1?int(NextEvent):schema<4?int(Backdrop):schema<7?int(Animation):int(Count);
         for(int i=0;i<fields;++i){
             int limit=choices[i]+(i==Backdrop&&schema==5?1:0);
             if(!(in>>parsed[i])||parsed[i]<0||parsed[i]>=limit)return false;
@@ -92,7 +92,7 @@ struct Settings {
         auto temp=file;
         temp+=".tmp";
         std::ofstream out(temp);
-        out<<"PHOSPHOR6";
+        out<<"PHOSPHOR7";
         for(int v:value)out<<' '<<v;
         out<<'\n';
         out.close();
@@ -523,7 +523,7 @@ struct Screen:lake::Frame {
                 if(ui.page==Preferences)settings(ui);
                 if(ui.page==About){
                     text("PHOSPHOR",320,102,5,1,true);
-                    text("VER. 0.6",320,152,2,.85,true);
+                    text("VER. 0.7",320,152,2,.85,true);
                     text("(C) 1982 IROKNEE",320,210,2,.9,true);
                     text("ALL RIGHTS RESERVED",320,235,2,.85,true);
                 }

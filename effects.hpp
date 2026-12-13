@@ -1,6 +1,7 @@
 #pragma once
 #include "lake.hpp"
 #include "weather.hpp"
+#include "living.hpp"
 
 namespace effects {
 enum Sky { Clear, Clouds, Rain, Snow, Storm, Fog };
@@ -147,11 +148,12 @@ class Layer {
         }
     }
 public:
-    const Color* compose(const lake::Frame& base,const Air& a,double t,Color color,bool lines,int preview){
+    const Color* compose(const lake::Frame& base,const Air& a,double t,Color color,bool lines,int preview,const Activity& activity={}){
         result.pixels=base.pixels;
         mask=base.foreground.data();
         skyline=base.skyline;
         tint=color;scan=lines;
+        if(activity.scene>=0)Living(result,base,tint,scan).draw(activity,a.cover);
         if(a.sky==Fog)fog(a,t);
         else if(a.sky!=Clear)clouds(a,t);
         if(a.sky==Storm)bolt(t);

@@ -82,7 +82,7 @@ void run(Options o){
     SDL_HideCursor();
     int keyboards=0;
     SDL_free(SDL_GetKeyboards(&keyboards));
-    SDL_Log("PHOSPHOR 0.6 driver=%s renderer=%s keyboards=%d",driver,SDL_GetRendererName(r),keyboards);
+    SDL_Log("PHOSPHOR 0.7 driver=%s renderer=%s keyboards=%d",driver,SDL_GetRendererName(r),keyboards);
     DisplayPower power(win);
     Motion sensor(o.simulate?-1:o.pin,o.low);
     Wake wake;
@@ -95,7 +95,8 @@ void run(Options o){
     if(ui.prefs.load(file))SDL_Log("Preferences loaded");
     else SDL_Log("Using default preferences");
     effects::Layer animation;
-    uint64_t nextFrame=0,skyStart=0;
+    uint64_t nextFrame=0,skyStart=0,activeMs=0,lastTick=0,demoUntil=0;
+    const auto seed=uint32_t(std::time(nullptr));
     double previousCover=-1;
     auto start=SDL_GetTicks();
     int lastMinute=-1,oldSignal=-1;
@@ -103,6 +104,8 @@ void run(Options o){
     SDL_Event e{};
     while(!quit){
         auto now=SDL_GetTicks()-start;
+        if(!dim&&ui.page==lakeside::Lake&&!o.grid)activeMs+=now-lastTick;
+        lastTick=now;
         if(o.seconds&&now>=uint64_t(o.seconds)*1000)break;
         bool key=false;
         while(SDL_PollEvent(&e)){
@@ -121,9 +124,11 @@ void run(Options o){
             if(ui.page==lakeside::Lake){
                 if(code==SDLK_ESCAPE)continue;
                 if(code==SDLK_G)o.grid=!o.grid;
+                if(code==SDLK_A)demoUntil=activeMs+21000;
+                if(code==SDLK_0||code==SDLK_SPACE)demoUntil=0;
                 if(code==SDLK_W||code==SDLK_0||code==SDLK_SPACE){
                     o.sky=code==SDLK_W?(o.sky+1)%7:0;
-                    o.grid=false;skyStart=now;
+                    o.grid=false;skyStart=activeMs;
                     SDL_Log("Weather mode %s",effects::labels[o.sky]);
                 }
                 if(code>=SDLK_0&&code<=SDLK_0+lake::previewCount){
@@ -189,7 +194,17 @@ void run(Options o){
         const bool lakeView=ui.page==lakeside::Lake&&!o.grid;
         bool photo=album&&ui.scene(wall)==lake::Photos&&!ui.photo.empty();
         auto air=lakeView&&!photo?effects::conditions(ui.report,wall,o.sky):effects::Air{};
-        bool refresh=lastMinute!=minute||air.cover!=previousCover;
+        bool demo=activeMs<demoUntil;
+        bool animate=lakeView&&!photo&&(ui.prefs[lakeside::Animation]||demo);
+        effects::Activity activity;
+        if(animate){
+            int scene=ui.scene(wall);
+            if(scene==lake::Photos)scene=lake::Lake;
+            activity=effects::Activity(scene,activeMs/1000.,seed,
+                demo?21.-(demoUntil-activeMs)/1000.:-1.);
+        }
+        bool refresh=lastMinute!=minute||air.cover!=previousCover||frame.moving!=animate;
+        frame.moving=animate;
         if(refresh){
             local=lake::sceneTime(local,o.preview);
             static int loggedPage=-1,loggedScene=-1;
@@ -202,12 +217,14 @@ void run(Options o){
             lastMinute=minute;
             previousCover=air.cover;
         }
-        int interval=dim?0:air.interval();
+        int interval=activity.interval();
+        if(air.interval()&&animate)interval=std::min(interval,air.interval());
+        if(dim)interval=0;
         if(refresh||(interval&&now>=nextFrame)){
             auto pixels=static_cast<const lake::Color*>(frame.pixels.data());
-            if(lakeView&&(o.sky||air.interval()))
-                pixels=animation.compose(frame,air,(now-skyStart)/1000.,
-                    lakeside::phosphor(ui.prefs[lakeside::Tone]),o.scan&&ui.prefs[lakeside::Scan],o.sky);
+            if(lakeView&&(animate||o.sky||air.interval()))
+                pixels=animation.compose(frame,air,animate?(activeMs-skyStart)/1000.:0.,
+                    lakeside::phosphor(ui.prefs[lakeside::Tone]),o.scan&&ui.prefs[lakeside::Scan],o.sky,activity);
             check(SDL_UpdateTexture(tex,nullptr,pixels,lake::W*4));
             nextFrame=now+interval;
             dirty=true;

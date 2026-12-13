@@ -10,7 +10,7 @@
 int main(){
     testUI();testScenery();
     testWeather();
-    testEffects();
+    testEffects();testLiving();
     lake::Frame f;
     Wake wake;
     assert(!wake.dim(299999,300000,Signal::idle,false));
