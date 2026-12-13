@@ -1,4 +1,5 @@
 #include <SDL3/SDL.h>
+#include "health.hpp"
 #include "weather_worker.hpp"
 #include "agenda_worker.hpp"
 #include "photo_worker.hpp"
@@ -82,7 +83,7 @@ void run(Options o){
     SDL_HideCursor();
     int keyboards=0;
     SDL_free(SDL_GetKeyboards(&keyboards));
-    SDL_Log("PHOSPHOR 0.8 driver=%s renderer=%s keyboards=%d",driver,SDL_GetRendererName(r),keyboards);
+    SDL_Log("PHOSPHOR 0.9 driver=%s renderer=%s keyboards=%d",driver,SDL_GetRendererName(r),keyboards);
     DisplayPower power(win);
     Motion sensor(o.simulate?-1:o.pin,o.low);
     Wake wake;
@@ -102,8 +103,12 @@ void run(Options o){
     int lastMinute=-1,oldSignal=-1;
     bool dirty=true,dim=false,blink=false,quit=false;
     SDL_Event e{};
+    health::Watchdog watchdog;
+    health::record("ready");
     while(!quit){
         auto now=SDL_GetTicks()-start;
+        watchdog.tick(now);
+        if(now-lastTick>1000)health::record("slow_loop",now-lastTick);
         if(!dim&&ui.page==lakeside::Lake&&!o.grid)activeMs+=now-lastTick;
         lastTick=now;
         if(o.seconds&&now>=uint64_t(o.seconds)*1000)break;
@@ -174,6 +179,7 @@ void run(Options o){
         int timeout=o.idle?o.idle:60*lakeside::dimMinutes[ui.prefs[lakeside::DimAfter]];
         bool nextDim=wake.dim(now,uint64_t(timeout)*1000,state,key)&&ui.page==lakeside::Lake;
         if(dim!=nextDim){
+            health::record(nextDim?"dim":"wake");
             dim=nextDim;dirty=true;
             SDL_Log("Display %s at %llu ms",dim?"dim":"awake",(unsigned long long)now);
         }
@@ -276,7 +282,18 @@ void run(Options o){
 
 int main(int argc,char** argv){
     try{run(Options(argc,argv));}
-    catch(const std::exception& ex){std::cerr<<ex.what()<<std::endl;SDL_Quit();return 1;}
+    catch(const std::exception& ex){
+        health::record("exception");
+        std::cerr<<"PHOSPHOR exception: "<<ex.what()<<std::endl;
+        SDL_Quit();
+        return 1;
+    }
+    catch(...){
+        health::record("unknown_exception");
+        std::cerr<<"PHOSPHOR unknown exception"<<std::endl;
+        SDL_Quit();
+        return 1;
+    }
     SDL_Quit();
     return 0;
 }

@@ -4,6 +4,12 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=exec
+StateDirectory=phosphor-health
+StateDirectoryMode=0700
+Environment=PHOSPHOR_MONITOR=1
+WatchdogSec=30s
+WatchdogSignal=SIGKILL
+ExecStopPost=/usr/bin/python3 %h/phosphor/health.py stop
 WorkingDirectory=%h/phosphor
 Environment=SDL_VIDEO_DRIVER=kmsdrm
 ExecStart=%h/phosphor/build/phosphor

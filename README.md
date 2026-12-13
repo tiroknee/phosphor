@@ -2,7 +2,7 @@
 
 A keyboard-driven picture frame for the Raspberry Pi. The clock works offline and the landscape changes throughout the day.
 
-## Lakeside 0.8
+## Lakeside 0.9
 
 The clock draws a 640×360 landscape and scales it to the display. The sun travels behind the digits and reflects on the lake. The star field stays fixed at night. Sunrise and sunset are calculated offline after the first location lookup.
 
@@ -84,21 +84,39 @@ At the clock, press **1–6** to preview dawn through night, **W** to cycle thro
 
 ## Standalone Pi
 
-Install `libdrm-dev` before building for HDMI standby. Without it, idle sleep falls back to dimming. Settings → Motion selects Sleep, Dim or Off. Idle after defaults to five minutes. Motion or the first key wakes the clock.
+Install `libsystemd-dev` for the service watchdog and `libdrm-dev` for HDMI standby before building. Rebuild with `make -B build/phosphor` after adding either package. Without it, idle sleep falls back to dimming. Settings → Motion selects Sleep, Dim or Off. Idle after defaults to five minutes. Motion or the first key wakes the clock.
 
 Build in `~/phosphor` as the display user with access to the graphics, input and GPIO devices. Exit the manual copy first. Run these commands from that folder to enable startup without a login. Lingering also keeps this account’s other enabled user services available after logout.
 
 ```sh
 mkdir -p ~/.config/systemd/user
-install -m 644 phosphor.service ~/.config/systemd/user/
+install -m 644 phosphor.service phosphor-health.service phosphor-health.timer ~/.config/systemd/user/
 systemctl --user daemon-reload
 loginctl enable-linger "$USER"
-systemctl --user enable --now phosphor.service
+systemctl --user enable --now phosphor.service phosphor-health.timer
 ```
 
 The service retries failures after five seconds. Ctrl+C from any page exits cleanly until the next boot or `systemctl --user start phosphor`. Use `systemctl --user status phosphor` for status and `journalctl _SYSTEMD_USER_UNIT=phosphor.service -b` for logs. After rebuilding, run `systemctl --user restart phosphor`.
 
-To return to manual operation, use `systemctl --user disable --now phosphor`. If no other service needs lingering and it was previously off, run `loginctl disable-linger "$USER"`.
+To return to manual operation, use `systemctl --user disable --now phosphor phosphor-health.timer`. If no other service needs lingering and it was previously off, run `loginctl disable-linger "$USER"`.
+
+## Stability monitoring
+
+The main loop sends a heartbeat every ten seconds, including during standby. After 30 seconds without one, systemd kills the process and retries after five seconds. A clean Ctrl+C exit stays stopped. The independent timer continues sampling every five minutes.
+
+Run these commands in `~/phosphor` on the Pi.
+
+```sh
+python3 health.py report                 # rolling 24 hours
+python3 health.py report --hours 168     # rolling week
+python3 health.py events                 # timestamped events, last 24 hours
+systemctl --user list-timers phosphor-health.timer
+journalctl _SYSTEMD_USER_UNIT=phosphor.service -b
+```
+
+Private files under `~/.local/state/phosphor-health/` cover the current UTC day and 13 preceding days. Each file number counts UTC days since the Unix epoch. The timer prunes older files and updates daily summaries. Events include service exit reasons, helper errors, dim and wake requests, HDMI failures and loop delays over one second. Exception messages remain in the journal. The persistent log holds event codes and numeric details without calendar entries, URLs or photo paths. Motion-related timestamps can reveal occupancy.
+
+CPU is the service average between samples from the same invocation (100% per core). RSS measures the main process. The first sample has no CPU interval. Compare memory within a single run. Check gaps against the five-minute cadence and the actual start time. The restart counter can reset on a manual restart or reboot. A successful HDMI command cannot confirm the panel lit up.
 
 ## Tests
 

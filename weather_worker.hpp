@@ -1,4 +1,5 @@
 #pragma once
+#include "health.hpp"
 #include "lakeside.hpp"
 #include <SDL3/SDL.h>
 
@@ -47,6 +48,7 @@ public:
             ui.failed=status!=0;
             if(changing)ui.notice=!ui.failed?"LOCATION SAVED":
                 previous!=ui.report.location?"CITY SAVED / WEATHER OFFLINE":"CHECK ZIP OR CONNECTION";
+            health::record(ui.failed?"weather_error":"weather_ok",status);
             SDL_Log("Weather %s",ui.failed?"unavailable":"updated");
             next=now+(ui.failed?300000:1800000);
             return true;
@@ -60,6 +62,7 @@ public:
         started=now;
         ui.fetching=process!=nullptr;
         if(!process){
+            health::record("weather_spawn_error");
             next=now+300000;ui.failed=true;
             if(changing)ui.notice="WEATHER HELPER UNAVAILABLE";
         }

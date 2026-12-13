@@ -1,16 +1,18 @@
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra
 ifeq ($(shell uname -s),Linux)
+SYSTEMD_FLAGS = $(shell pkg-config --exists libsystemd && echo -DPHOSPHOR_SYSTEMD && pkg-config --cflags --libs libsystemd)
 DRM_FLAGS = $(shell pkg-config --exists libdrm && echo -DPHOSPHOR_DRM && pkg-config --cflags --libs libdrm)
 endif
 
-build/phosphor: main.cpp display_power.hpp photo_worker.hpp lake.hpp scenery.hpp motion.hpp lakeside.hpp agenda.hpp effects.hpp living.hpp weather.hpp weather_worker.hpp agenda_worker.hpp
+build/phosphor: main.cpp health.hpp display_power.hpp photo_worker.hpp lake.hpp scenery.hpp motion.hpp lakeside.hpp agenda.hpp effects.hpp living.hpp weather.hpp weather_worker.hpp agenda_worker.hpp
 	mkdir -p build
-	$(CXX) $(CXXFLAGS) main.cpp -o $@ $$(pkg-config --cflags --libs sdl3) $(DRM_FLAGS)
+	$(CXX) $(CXXFLAGS) main.cpp -o $@ $$(pkg-config --cflags --libs sdl3) $(DRM_FLAGS) $(SYSTEMD_FLAGS)
 
 .PHONY: test
 test: build/test
 	./build/test
 	python3 -B test_weather.py
+	python3 -B test_health.py
 	@if test -x build/photo-env/bin/python; then build/photo-env/bin/python -B test_photos.py; else echo "Skipping optional photo tests (run make photos)"; fi
 	@if test -x build/calendar-env/bin/python; then build/calendar-env/bin/python -B test_agenda.py; else echo "Skipping optional calendar tests (run make calendar)"; fi
 

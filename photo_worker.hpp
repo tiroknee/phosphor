@@ -1,4 +1,5 @@
 #pragma once
+#include "health.hpp"
 #include "lakeside.hpp"
 #include <SDL3/SDL.h>
 
@@ -71,6 +72,7 @@ public:
                 if(SDL_GetIOStatus(stream)==SDL_IO_STATUS_NOT_READY)return false;
             }
         }
+        health::record(!process?"photo_spawn_error":now-started>=20000?"photo_timeout":"photo_unavailable");
         stop();
         ui.photo.clear();
         ui.photoMissing=true;
