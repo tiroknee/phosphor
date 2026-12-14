@@ -86,7 +86,7 @@ struct Frame {
     }
 
     void text(const std::string& str,int x,int y,int z,double a=1,bool center=false,Color col=ink,int space=1){
-        static constexpr std::string_view chars="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:>-. /~%()";
+        static constexpr std::string_view chars="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:>-. /~%()+";
         static constexpr uint64_t glyph[]={
 0x0e11131519110eULL, 0x040c040404040eULL, 0x0e11010204081fULL, 0x1e01010e01011eULL,
 0x02060a121f0202ULL, 0x1f10101e01011eULL, 0x0e10101e11110eULL, 0x1f010204080808ULL,
@@ -99,7 +99,7 @@ struct Frame {
 0x1111111515150aULL, 0x11110a040a1111ULL, 0x11110a04040404ULL, 0x1f01020408101fULL,
 0x00040000000400ULL, 0x00100804081000ULL, 0x0000001f000000ULL, 0x00000000000004ULL,
 0x0ULL, 0x01010204081010ULL, 0x0c120c00000000ULL, 0x19190204081313ULL,
-0x02040808080402ULL, 0x08040202020408ULL,
+0x02040808080402ULL, 0x08040202020408ULL, 0x0004041f040400ULL,
         };
         static_assert(sizeof(glyph)/sizeof(*glyph)==chars.size());
         int step=(5+space)*z;

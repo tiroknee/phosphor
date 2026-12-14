@@ -13,7 +13,7 @@
 
 struct Options {
     int pin=17,idle=0,seconds=0,preview=0,sky=0;
-    bool low=false,window=false,scan=true,glow=true,grid=false,simulate=false;
+    bool rescue=false,low=false,window=false,scan=true,glow=true,grid=false,simulate=false;
     Options(int argc,char** argv){
         for(int i=1;i<argc;i++){
             std::string_view arg=argv[i];
@@ -32,6 +32,7 @@ struct Options {
             else if(arg=="--seconds")seconds=number(1,86400);
             else if(arg=="--weather")sky=number(0,6);
             else if(arg=="--scene")preview=number(0,lake::previewCount);
+            else if(arg=="--rescue")rescue=true;
             else if(arg=="--window")window=true;
             else if(arg=="--no-scan")scan=false;
             else if(arg=="--no-glow")glow=false;
@@ -89,10 +90,12 @@ void run(Options o){
     Wake wake;
     lakeside::Screen frame;
     lakeside::UI ui;
+    if(o.rescue){ui.page=lakeside::Rescue;ui.game.start(rescue::Mode::Free,true);o.grid=false;}
     lakeside::WeatherWorker weather(ui);
     lakeside::AgendaWorker calendar;
     lakeside::PhotoWorker photos;
     auto file=lakeside::preferences();
+    if(!file.empty())ui.scores.load(file.parent_path()/"rescue-scores");
     if(ui.prefs.load(file))SDL_Log("Preferences loaded");
     else SDL_Log("Using default preferences");
     effects::Layer animation;
@@ -110,12 +113,28 @@ void run(Options o){
         watchdog.tick(now);
         if(now-lastTick>1000)health::record("slow_loop",now-lastTick);
         if(!dim&&ui.page==lakeside::Lake&&!o.grid)activeMs+=now-lastTick;
+        if(ui.page==lakeside::Rescue&&ui.game.active()){
+            ui.game.boost=(SDL_GetModState()&SDL_KMOD_SHIFT)!=0;
+            ui.game.advance((now-lastTick)/1000.);
+            if(!ui.game.active())lastMinute=-1;
+        }
         lastTick=now;
         if(o.seconds&&now>=uint64_t(o.seconds)*1000)break;
         bool key=false;
         while(SDL_PollEvent(&e)){
             if(e.type==SDL_EVENT_QUIT||e.type==SDL_EVENT_WINDOW_CLOSE_REQUESTED)quit=true;
             if(e.type==SDL_EVENT_WINDOW_EXPOSED||e.type==SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)dirty=true;
+            if(ui.page==lakeside::Rescue){
+                if(e.type==SDL_EVENT_WINDOW_FOCUS_LOST){
+                    ui.game.pause();
+                    lastMinute=-1;
+                }
+                if(e.type==SDL_EVENT_KEY_UP){
+                    auto code=e.key.key;
+                    if(code==SDLK_SPACE)ui.game.key(' ',false);
+                    if(code>=SDLK_A&&code<=SDLK_Z)ui.game.key('A'+int(code-SDLK_A),false);
+                }
+            }
             if(e.type!=SDL_EVENT_KEY_DOWN)continue;
             key=true;
             if(e.key.repeat)continue;
@@ -210,21 +229,22 @@ void run(Options o){
             activity=effects::Activity(scene,activeMs/1000.,seed,
                 demo?21.-(demoUntil-activeMs)/1000.:-1.);
         }
-        bool refresh=lastMinute!=minute||air.cover!=previousCover||frame.moving!=animate;
+        bool playing=ui.page==lakeside::Rescue&&ui.game.active();
+        bool refresh=(playing&&now>=nextFrame)||lastMinute!=minute||air.cover!=previousCover||frame.moving!=animate;
         frame.moving=animate;
         if(refresh){
             local=lake::sceneTime(local,o.preview);
             static int loggedPage=-1,loggedScene=-1;
             if(loggedPage!=ui.page||loggedScene!=o.preview){
                 SDL_Log("Page %s scene %d",ui.page==lakeside::Lake?"LAKE":ui.page==lakeside::Menu?"MENU":
-                        lakeside::commands[ui.page-lakeside::Weather],o.preview);
+                        ui.page==lakeside::Rescue?"RESCUE":lakeside::commands[ui.page-lakeside::Weather],o.preview);
                 loggedPage=ui.page;loggedScene=o.preview;
             }
             frame.render(local,ui,o.scan,o.glow,o.preview!=0,air.cover,wall,o.sky!=0);
             lastMinute=minute;
             previousCover=air.cover;
         }
-        int interval=activity.interval();
+        int interval=playing?16:activity.interval();
         if(air.interval()&&animate)interval=std::min(interval,air.interval());
         if(dim)interval=0;
         if(refresh||(interval&&now>=nextFrame)){

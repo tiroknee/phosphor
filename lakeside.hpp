@@ -1,5 +1,6 @@
 #pragma once
 #include "lake.hpp"
+#include "rescue.hpp"
 #include "weather.hpp"
 #include "agenda.hpp"
 #include <filesystem>
@@ -109,11 +110,13 @@ struct Settings {
     }
 };
 
-enum Page { Lake, Menu, Weather, Today, Preferences, About };
+enum Page { Lake, Menu, Weather, Today, Preferences, About, Rescue };
 inline constexpr const char* commands[]={"WEATHER","TODAY","SETTINGS","ABOUT"};
 enum Key { Left=256,Right,Up,Down,Enter,Escape,Erase,Tab };
 
 struct UI {
+    rescue::Game game;
+    rescue::HighScores scores;
     meteo::Report report;
     Agenda agenda;
     std::vector<lake::Color> photo;
@@ -146,11 +149,11 @@ struct UI {
         page=Lake;editing=false;zip.clear();input.clear();unknown=false;offset=0;pick=0;
     }
     bool expire(uint64_t now){
-        if(page==Lake||now-lastKey<uint64_t(idleSeconds[prefs[IdleReturn]])*1000)return false;
+        if(page==Lake||page==Rescue||now-lastKey<uint64_t(idleSeconds[prefs[IdleReturn]])*1000)return false;
         home();
         return true;
     }
-    // Only preference edits require a disk write.
+    // Return true when the caller should save clock preferences.
     bool press(int k,uint64_t now){
         lastKey=now;
         if(page==Lake){
@@ -159,6 +162,50 @@ struct UI {
             if(k=='M')moonPreview=!moonPreview;
             if(k=='0'||k==' '){artPreview=-1;moonPreview=false;}
             if(k==' ')page=Menu;
+            return false;
+        }
+        if(page==Rescue){
+            using rescue::Mode;
+            using rescue::Stage;
+            if(game.stage==Stage::Complete){
+                if(k==Enter)game.continueShift();
+                else if(k==Escape)game.stage=Stage::Over;
+            }else if(game.showScores){
+                if(game.stage==Stage::Over&&k==Enter)game.start(game.mode);
+                else if(game.stage==Stage::Over&&k=='M')game.start(game.mode,true);
+                else if(k==Escape||k==Tab||k==Enter)game.showScores=false;
+            }else if(game.entering(scores)){
+                if(k>='A'&&k<='Z'&&game.initials.size()<3)game.initials+=char(k);
+                else if(k==Erase&&!game.initials.empty())game.initials.pop_back();
+                else if(k==Escape)game.entryDone=true;
+                else if(k==Enter&&game.initials.size()==3){
+                    game.scoreRank=scores.insert(game.initials,game.score);
+                    scores.saveFailed=!scores.save();
+                    game.entryDone=game.showScores=true;
+                }
+            }else if(k==Tab&&(game.stage==Stage::Select||game.stage==Stage::Over)){
+                game.showScores=true;
+            }else if(game.stage==Stage::Select){
+                if(k==Escape)home();
+                else if(k==Enter)game.start(game.mode);
+                else if(k=='1')game.mode=Mode::Free;
+                else if(k=='2')game.mode=Mode::Arcade;
+                else if(k=='W'||k=='S'||k==Up||k==Down)
+                    game.mode=game.mode==Mode::Free?Mode::Arcade:Mode::Free;
+            }else if(game.stage==Stage::Play&&k>='0'&&k<='6'){
+                game.skyPreview=k-'0';
+                if(k=='0')game.weatherPreview=-1;
+            }else if(game.stage==Stage::Play&&k=='V'){
+                game.cycleWeather();
+            }else if(game.stage==Stage::Over||game.paused){
+                if(k==Escape)home();
+                else if(k=='M')game.start(game.mode,true);
+                else if(k==Enter){
+                    if(game.paused)game.paused=false;
+                    else game.start(game.mode);
+                }
+            }else if(k==Escape)game.pause();
+            else game.key(k,true);
             return false;
         }
         resetDone=false;
@@ -203,7 +250,8 @@ struct UI {
                 for(int n=0;n<4;n++)if(string(commands[n]).find(input)==0)pick=n;
             }
             if(k==Enter){
-                if(!input.empty()&&input!=commands[pick])unknown=true;
+                if(input=="RESCUE"){page=Rescue;game.start(rescue::Mode::Free,true);}
+                else if(!input.empty()&&input!=commands[pick])unknown=true;
                 else {page=Page(Weather+pick);scroll=row=offset=0;}
                 input.clear();
             }
@@ -572,7 +620,8 @@ struct Screen:lake::Frame {
         auto& p=ui.prefs;
         double hour=local.tm_hour+local.tm_min/60.;
         if(!preview&&!ui.report.city.empty())hour=ui.report.daylight(local).scene(local.tm_hour*60+local.tm_min);
-        if(ui.page==Lake){
+        if(ui.page==Rescue)rescue::draw(*this,ui.game,ui.scores);
+        else if(ui.page==Lake){
             int scene=ui.scene(now);
             auto photo=scene==lake::Photos&&!ui.photo.empty()&&!preview&&!weatherPreview?&ui.photo:nullptr;
             double phase=(bool(p[Moon])!=ui.moonPreview)?lake::lunarAngle(now):0;
