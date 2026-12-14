@@ -92,6 +92,8 @@ Tab opens the clock key reference. Tab, Enter or Escape returns to the menu. Arr
 
 The helper expands recurring appointments from seven days ago through 31 days ahead. Timed events use the clock zone. Events with no explicit time zone keep their wall-clock time in that zone. All-day dates stay on their calendar day. Overnight entries show CONTINUED on subsequent days. Three rows fit at once. The visible range appears under the appointments on busy days. NEXT marks the earliest upcoming timed appointment. Finished appointments dim at their end time. All-day events stay bright until the day ends.
 
+The live clock shows a silent modal before the next timed appointment using the Reminder setting. It overrides motion sleep, rounds remaining minutes up and closes at the start time. Escape dismisses that start time for the session. The modal uses the same calendar freshness checks as Next on clock and shows a generic label unless clock titles are enabled.
+
 Next on clock is opt-in. It shows the next timed appointment in the synced range with a date for later days. The readout hides during scene and weather previews, after a failed sync and when the cache reaches 20 minutes old.
 
 The private address (`google.ical`) and minimal cache (`agenda`) live beside the preferences with owner-only file permissions. The cache holds dates, minutes, start and end timestamps and up to 28 display characters per title, plus sync metadata. Full calendar responses stay in memory. By default, titles appear only on TODAY.
@@ -164,6 +166,7 @@ Use Up and Down to select a row. Left and Right adjust the value. Enter cycles f
 | Motion | Sleep | Sleep requests HDMI standby. Dim keeps video active. Off or missing GPIO keeps the display awake. Earlier On settings upgrade to Sleep. |
 | Idle after | 5 minutes | 1, 5, 10, 15 or 30 minutes since the last key or motion. Applies to the clock only. |
 | Idle return | 2 minutes | 30 seconds, 1, 2 or 5 minutes since the last key. Motion never extends a Lakeside session. |
+| Reminder | 5 minutes | Off, 1, 5, 10, 15 or 30 minutes. Earlier settings files default to 5 minutes. |
 | Next on clock | Off | Show the next timed appointment and title on the clock. Existing settings upgrade with this off. |
 | Scene | Lake | Lake, Canyon, Seattle, Rotate Art or Photos |
 | Rotate every | 5 minutes | 1, 5, 10, 15, 30 or 60 minutes |

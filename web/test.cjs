@@ -24,8 +24,27 @@ async function check(engine) {
     const formatRow = () => page.locator('canvas').evaluate(c =>
       Array.from(c.getContext('2d').getImageData(325,131,160,24).data).join(','));
     let savedFormat;
+    const at = (h,m) => page.clock.setFixedTime(new Date(2026,11,14,h,m));
+    await at(8,54);
     await page.goto(url);
     await screen('● Local time');
+    await at(8,55);
+    await screen('Meeting reminder');
+    await snap('reminder');
+    const countdown = () => page.locator('canvas').evaluate(c =>
+      Array.from(c.getContext('2d').getImageData(176,241,288,28).data).join(','));
+    const five = await countdown();
+    await at(8,56);
+    await press('Space');
+    await screen('Meeting reminder');
+    assert.notEqual(await countdown(),five);
+    await at(9,0);
+    await screen('● Local time');
+    await at(11,59);
+    await screen('Meeting reminder');
+    await press('Escape');
+    await screen('● Local time');
+    await at(12,0);
     await page.screenshot({path:'build/'+engine.name()+'-clock-page.png'});
     assert(await page.evaluate(()=>document.body.scrollHeight<=innerHeight));
     await press('Space');
@@ -51,13 +70,18 @@ async function check(engine) {
         assert.notEqual(before,savedFormat);
         await press('Tab');
         await press('Tab');
+        for(let i=0;i<4;i++)await press('ArrowDown');
+        await press('ArrowRight'); // Reminder from 5 to 10 minutes
       }
       await press('Escape');
       await screen('Menu');
     }
     await press('Escape');
     await screen('● Local time');
+    await at(14,50);
     await page.reload();
+    await screen('Meeting reminder');
+    await press('Escape');
     await screen('● Local time');
     await press('Space');
     await page.keyboard.type('settings');

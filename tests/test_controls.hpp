@@ -11,6 +11,8 @@ inline void testControls(){
     std::ofstream(file)<<"PHOSPHOR7 1 0 0 1 1 8 2 1 2 1 2 1 0 0 22 7 0";
     assert(ui.prefs.load(file)&&ui.prefs[Backdrop]==lake::Seattle&&!ui.prefs[Animation]);
     assert(!ui.prefs[HideTitles]&&!ui.prefs[PixelShift]);
+    std::ofstream(file)<<"PHOSPHOR8 1 0 0 1 1 8 2 1 2 1 2 1 0 0 22 7 0 0 1";
+    assert(ui.prefs.load(file)&&ui.prefs[PixelShift]&&ui.prefs.label(Reminder)=="5 MIN");
     std::tm day{};
     day.tm_year=126;day.tm_mon=11;day.tm_mday=31;day.tm_hour=12;
     day=dayAt(day,0);
@@ -38,6 +40,15 @@ inline void testControls(){
     ui.press(Tab,10);assert(ui.row==Units);
     ui.press('3',11);
     for(int i=0;i<4;i++)ui.press(Down,12);
+    assert(ui.row==Reminder);
+    preview("reminder-settings");
+    for(auto label:{"10 MIN","15 MIN","30 MIN","OFF","1 MIN","5 MIN"}){
+        assert(ui.press(Right,12)&&ui.prefs.label(Reminder)==label);
+        Settings saved;
+        assert(ui.prefs.save(file)&&saved.load(file)&&saved.value==ui.prefs.value);
+    }
+    assert(ui.press(Left,12)&&ui.prefs.label(Reminder)=="1 MIN");
+    ui.press(Down,12);
     assert(ui.row==HideTitles&&ui.press(Enter,13)&&ui.prefs[HideTitles]);
     ui.report.city="EXAMPLE";
     std::istringstream sample("AGENDA2 1798747200 SYSTEM 20261224 20270201\n"

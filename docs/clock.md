@@ -4,6 +4,12 @@
 
 The clock draws a 640×360 landscape and scales it to the display. The sun travels behind the digits and reflects on the lake. The star field stays fixed at night. Sunrise and sunset are calculated offline after the first location lookup.
 
+## Meeting reminders
+
+The live clock wakes and shows a silent countdown **5 minutes** before a timed calendar event by default. In **Settings → 3 System → Reminder**, choose **Off**, **1**, **5**, **10**, **15** or **30** minutes. Press **Esc** to dismiss it or let it close when the event starts. The reminder says **MEETING** by default. To see the title, enable **Next on Clock** and leave **Hide Titles** off in System settings.
+
+Reminders pause during time and weather previews, while using other screens, after a failed calendar sync or when the last sync is 20 minutes old.
+
 ## Keyboard
 
 Press **Space** at the clock to open Lakeside. Select a command with the arrows or type **WEATHER**, **TODAY**, **SETTINGS** or **ABOUT**, then press **Enter**. **Escape** goes back one level and leaves the clock running.

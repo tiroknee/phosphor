@@ -134,7 +134,6 @@ void run(Options o){
             }
             // Keep the first letter if typing RESCUE wakes the clock.
             if(dim&&code!=SDLK_R&&ui.input.empty())continue;
-            if(ui.page==lakeside::Lake&&code==SDLK_ESCAPE&&ui.input.empty())continue;
             int action=0;
             if(code>=SDLK_0&&code<=SDLK_9)action=int(code);
             if(code>=SDLK_A&&code<=SDLK_Z)action='A'+int(code-SDLK_A);
@@ -167,7 +166,9 @@ void run(Options o){
             oldSignal=int(state);
         }
         int timeout=o.idle?o.idle:60*lakeside::dimMinutes[ui.prefs[lakeside::DimAfter]];
-        bool nextDim=wake.dim(now,uint64_t(timeout)*1000,state,key)&&ui.page==lakeside::Lake;
+        auto wall=std::time(nullptr);
+        bool nextDim=wake.dim(now,uint64_t(timeout)*1000,state,key)&&
+                     ui.page==lakeside::Lake&&!app.reminder(wall);
         if(dim!=nextDim){
             health::record(nextDim?"dim":"wake");
             dim=nextDim;dirty=true;
@@ -184,7 +185,7 @@ void run(Options o){
             SDL_Delay(100);
             continue;
         }
-        auto view=app.render(now,std::time(nullptr),dim);
+        auto view=app.render(now,wall,dim);
         if(loggedPage!=ui.page||loggedScene!=app.preview){
             SDL_Log("Page %s scene %d",ui.page==lakeside::Lake?"LAKE":ui.page==lakeside::Menu?"MENU":
                     ui.page==lakeside::Rescue?"RESCUE":lakeside::commands[ui.page-lakeside::Weather],app.preview);

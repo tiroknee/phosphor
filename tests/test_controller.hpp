@@ -17,6 +17,44 @@ inline void testController(){
     app.invalidate();
     assert(app.render(801,wall+60).updated);
 
+    // Use a start between minute ticks to exercise redraws independently of the clock.
+    auto start=wall+330;
+    auto& agenda=ui.agenda;
+    agenda.stamp=wall;
+    agenda.days["20261231"]={{-1,wall+60,start,"ALL DAY"},{-2,wall+90,start,"CONTINUED"},
+                             {725,start,start+600,"TEAM CALL"}};
+    for(int lead:{5,10,15,30,0,1}){
+        auto threshold=start-lead*60;
+        agenda.stamp=threshold-1;
+        assert(!app.reminder(threshold-1));
+        assert(bool(app.reminder(threshold))==(lead!=0));
+        if(!lead)assert(!app.reminder(start-1));
+        ui.prefs.change(Reminder,1);
+    }
+    agenda.stamp=wall;
+    app.render(810,start-301);
+    assert(!app.reminding());
+    auto five=app.render(820,start-300);
+    assert(five.updated&&app.reminding()&&!five.cursor);
+    app.press(' ',821);
+    assert(ui.page==Lake);
+    app.render(830,start-241);
+    assert(app.render(840,start-240).updated);
+    app.render(850,start-1);
+    assert(app.reminding());
+    assert(app.render(860,start).updated&&!app.reminding());
+    agenda.days.begin()->second.push_back({730,start+300,start+600,"REVIEW"});
+    agenda.failed=true;
+    assert(!app.reminder(start));
+    agenda.failed=false;
+    app.render(870,start);
+    assert(app.reminding());
+    app.press(Escape,880);
+    app.invalidate();
+    app.render(890,start+60);
+    assert(!app.reminding()&&ui.page==Lake);
+    agenda={};
+
     app.advance(1000);
     app.press('G',1000);
     assert(app.grid&&!app.album());

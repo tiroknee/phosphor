@@ -13,13 +13,14 @@ namespace fs=std::filesystem;
 using std::string;
 using std::to_string;
 
-enum Setting { Units, Tone, Clock, Scan, Glow, Brightness, MotionOn, DimAfter, IdleReturn, NextEvent, Backdrop, Rotation, Moon, NightLevel, NightStart, NightEnd, Animation, HideTitles, PixelShift, Count };
+enum Setting { Units, Tone, Clock, Scan, Glow, Brightness, MotionOn, DimAfter, IdleReturn, NextEvent, Backdrop, Rotation, Moon, NightLevel, NightStart, NightEnd, Animation, HideTitles, PixelShift, Reminder, Count };
 inline constexpr int Location=Count, Restore=Count+1;
 inline constexpr std::array<int,Count+2> settingOrder{
     Units,Clock,Tone,Brightness,Scan,Glow,PixelShift,
     Backdrop,Rotation,Animation,Moon,NightLevel,NightStart,NightEnd,
-    MotionOn,DimAfter,IdleReturn,NextEvent,HideTitles,Restore,Location};
-inline constexpr int rowsPerPage=7;
+    MotionOn,DimAfter,IdleReturn,NextEvent,Reminder,HideTitles,Restore,Location};
+inline constexpr int pageStarts[]={0,7,14,Count+2};
+inline constexpr int reminderMinutes[]={0,1,5,10,15,30};
 inline constexpr const char* tabs[]={"1 DISPLAY","2 SCENES","3 SYSTEM"};
 inline constexpr int rotationMinutes[]={1,5,10,15,30,60};
 inline constexpr const char* scenes[]={"LAKE","CANYON","SEATTLE","ROTATE ART","PHOTOS"};
@@ -27,7 +28,7 @@ inline constexpr int dimMinutes[]={1,5,10,15,30};
 inline constexpr int idleSeconds[]={30,60,120,300};
 inline constexpr const char* names[]={"UNITS","PHOSPHOR","CLOCK","SCANLINES","GLOW",
     "BRIGHTNESS","MOTION","IDLE AFTER","IDLE RETURN","NEXT ON CLOCK",
-    "SCENE","ROTATE EVERY","MOON PHASE","NIGHT LIMIT","NIGHT START","NIGHT END","ANIMATION","HIDE TITLES","PIXEL SHIFT","LOCATION","RESTORE DEFAULTS"};
+    "SCENE","ROTATE EVERY","MOON PHASE","NIGHT LIMIT","NIGHT START","NIGHT END","ANIMATION","HIDE TITLES","PIXEL SHIFT","REMINDER","LOCATION","RESTORE DEFAULTS"};
 
 inline fs::path preferences(){
     const char* base=std::getenv("XDG_CONFIG_HOME");
@@ -38,8 +39,8 @@ inline fs::path preferences(){
 }
 
 struct Settings {
-    std::array<int,Count> value{0,0,0,1,1,10,2,1,2,0,0,1,0,0,22,7,1,0,0};
-    static constexpr int choices[Count]={2,3,2,2,2,11,3,5,4,2,lake::SceneCount,6,2,10,24,24,2,2,2};
+    std::array<int,Count> value{0,0,0,1,1,10,2,1,2,0,0,1,0,0,22,7,1,0,0,2};
+    static constexpr int choices[Count]={2,3,2,2,2,11,3,5,4,2,lake::SceneCount,6,2,10,24,24,2,2,2,6};
     int operator[](int i) const{return value.at(i);}
     void change(int i,int step){
         int n=choices[i];
@@ -64,6 +65,7 @@ struct Settings {
             case Clock:return v?"24 HOUR":"12 HOUR";
             case Brightness:return to_string(10*v)+"%";
             case MotionOn:return v==2?"SLEEP":v?"DIM":"OFF";
+            case Reminder:return v?to_string(reminderMinutes[v])+" MIN":"OFF";
             case DimAfter:return to_string(dimMinutes[v])+" MIN";
             case IdleReturn:return v?to_string(idleSeconds[v]/60)+" MIN":"30 SEC";
             default:return v?"ON":"OFF";
@@ -73,10 +75,10 @@ struct Settings {
         std::ifstream in(file);
         string version;
         if(!(in>>version)||version.size()!=9||version.compare(0,8,"PHOSPHOR")!=0||
-           version.back()<'1'||version.back()>'8')return false;
+           version.back()<'1'||version.back()>'9')return false;
         int schema=version.back()-'0';
         auto parsed=Settings{}.value;
-        int fields=schema==1?int(NextEvent):schema<4?int(Backdrop):schema<7?int(Animation):schema<8?int(HideTitles):int(Count);
+        int fields=schema==1?int(NextEvent):schema<4?int(Backdrop):schema<7?int(Animation):schema<8?int(HideTitles):schema<9?int(Reminder):int(Count);
         for(int i=0;i<fields;++i){
             int limit=choices[i]+(i==Backdrop&&schema==5?1:0);
             if(!(in>>parsed[i])||parsed[i]<0||parsed[i]>=limit)return false;
@@ -100,7 +102,7 @@ struct Settings {
         auto temp=file;
         temp+=".tmp";
         std::ofstream out(temp);
-        out<<"PHOSPHOR8";
+        out<<"PHOSPHOR9";
         for(int v:value)out<<' '<<v;
         out<<'\n';
         out.close();
@@ -131,6 +133,10 @@ struct UI {
     bool shortcuts=false,confirmReset=false,resetDone=false;
     int position()const{
         return int(std::find(settingOrder.begin(),settingOrder.end(),row)-settingOrder.begin());
+    }
+    int settingsPage()const{
+        int pos=position();
+        return pos<pageStarts[1]?0:pos<pageStarts[2]?1:2;
     }
     string appointmentTitle(const Appointment& event)const{
         return prefs[HideTitles]?"BUSY":event.title;
@@ -308,8 +314,8 @@ struct UI {
             if(k==Up||k==Down)scroll=std::max(0,scroll+step);
         }else if(page==Preferences){
             int pos=position();
-            if(k==Tab)row=settingOrder[((pos/rowsPerPage+1)%3)*rowsPerPage];
-            if(k>='1'&&k<='3')row=settingOrder[(k-'1')*rowsPerPage];
+            if(k==Tab)row=settingOrder[pageStarts[(settingsPage()+1)%3]];
+            if(k>='1'&&k<='3')row=settingOrder[pageStarts[k-'1']];
             if(k==Up||k==Down)row=settingOrder[(pos+step+Count+2)%(Count+2)];
             if(row==Restore){
                 if(k==Enter)confirmReset=true;
@@ -498,9 +504,23 @@ struct Screen:lake::Frame {
             for(int x:{1,5,9}){dot(x,7);dot(x+2,9);}
         }
     }
+    void meeting(const UI& ui,const Appointment& event,int minutes){
+        auto start=*std::localtime(&event.start);
+        string title=ui.prefs[NextEvent]?ui.appointmentTitle(event):"MEETING";
+        string time=format(start,ui.prefs[Clock]?"%H:%M":"%I:%M %p");
+        protect=true;
+        box(92,198,456,124);
+        box(94,200,452,120,1,lake::bg);
+        text(title,320,214,2,1,true);
+        text("IN "+to_string(minutes)+(minutes==1?" MINUTE":" MINUTES"),320,241,4,1,true);
+        box(112,281,416,2,.45);
+        text(time,112,294,2,.9);
+        text("ESC DISMISS",398,294,2,.9);
+        protect=false;
+    }
     void clockAgenda(const UI& ui,std::time_t now){
         const auto& a=ui.agenda;
-        if(!ui.prefs[NextEvent]||a.failed||!a.stamp||now-a.stamp>=1200)return;
+        if(!ui.prefs[NextEvent]||!a.fresh(now))return;
         auto event=a.upcoming(now);
         if(!event)return;
         auto actual=*std::localtime(&now);
@@ -633,12 +653,14 @@ struct Screen:lake::Frame {
             text("Y RESTORE       N OR ESC CANCEL",320,316,2,1,true);
             return;
         }
-        int page=ui.position()/rowsPerPage;
+        int page=ui.settingsPage();
+        int rows=pageStarts[page+1]-pageStarts[page];
+        int spacing=rows==8?23:26;
         for(int i=0;i<3;i++)band(30+i*196,69,188,tabs[i],i==page);
-        for(int n=0;n<rowsPerPage;n++){
-            int i=settingOrder[page*rowsPerPage+n];
-            int y=105+n*26;
-            if(i==ui.row)box(30,y,580,24);
+        for(int n=0;n<rows;n++){
+            int i=settingOrder[pageStarts[page]+n];
+            int y=105+n*spacing;
+            if(i==ui.row)box(30,y,580,spacing-2);
             auto color=i==ui.row?lake::bg:lake::ink;
             text(names[i],44,y+5,2,1,false,color);
             string value;
@@ -656,12 +678,14 @@ struct Screen:lake::Frame {
             hint=ui.prefs[NightStart]==ui.prefs[NightEnd]?"SAME HOURS DISABLE NIGHT LIMIT":"LIMIT CLOCK BRIGHTNESS AT NIGHT";
         if(ui.row==Location)hint=ui.editing?"ENTER SAVE   ESC CANCEL":ui.notice.empty()?"ENTER TO SET US ZIP":ui.notice;
         if(ui.row==Restore)hint="ENTER TO REVIEW RESET";
+        if(ui.row==Reminder)hint="SHOW COUNTDOWN BEFORE TIMED EVENTS";
         if(ui.row==HideTitles)hint="ON SHOWS BUSY ON TODAY AND THE CLOCK";
         if(ui.row==PixelShift)hint="SHIFT CLOCK TEXT EVERY 5 MINUTES";
         if(ui.resetDone)hint="DEFAULTS RESTORED";
         text(ui.saveFailed?"SAVE FAILED":hint,30,316,2,.95);
     }
-    void render(std::tm local,UI& ui,bool scan=true,bool glow=true,bool preview=false,double cover=0,std::time_t now=std::time(nullptr),bool weatherPreview=false){
+    void render(std::tm local,UI& ui,bool scan=true,bool glow=true,bool preview=false,double cover=0,std::time_t now=std::time(nullptr),bool weatherPreview=false,
+                const Appointment* event=nullptr,int minutes=0){
         auto& p=ui.prefs;
         double hour=local.tm_hour+local.tm_min/60.;
         if(!preview&&!ui.report.city.empty())hour=ui.report.daylight(local).scene(local.tm_hour*60+local.tm_min);
@@ -672,8 +696,9 @@ struct Screen:lake::Frame {
             double phase=(bool(p[Moon])!=ui.moonPreview)?lake::lunarAngle(now):0;
             draw(local,false,false,p[Clock],hour,cover,scene,phase,photo,
                  p[PixelShift]?lake::clockShift(now):lake::Shift{});
-            clockWeather(ui,now);
-            if(!ui.input.empty()){
+            if(!event)clockWeather(ui,now);
+            if(event)meeting(ui,*event,minutes);
+            else if(!ui.input.empty()){
                 protect=true;
                 box(40+shift.x,324+shift.y,12*int(ui.input.size())+20,22,.9,lake::bg);
                 text(ui.input,44+shift.x+ui.shake,328+shift.y,2);

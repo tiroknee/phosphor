@@ -90,6 +90,7 @@ EMSCRIPTEN_KEEPALIVE const char* screen(){
         if(g.stage==rescue::Stage::Over)return "Game over";
         return g.mode==rescue::Mode::Free?"Free Play":"Arcade";
     }
+    if(app.reminding())return "Meeting reminder";
     if(ui.shortcuts)return "Clock keys";
     if(ui.confirmReset)return "Restore defaults";
     if(app.grid)return "Calibration";

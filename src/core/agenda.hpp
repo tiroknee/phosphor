@@ -18,6 +18,7 @@ struct Agenda {
     std::string first,limit;
     std::time_t stamp=0;
     bool connected=false,failed=false,updating=false;
+    bool fresh(std::time_t now)const{return stamp&&!failed&&now-stamp<1200;}
     const Appointment* upcoming(std::time_t now)const{
         const Appointment* result=nullptr;
         for(const auto& pair:days){

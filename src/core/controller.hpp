@@ -19,6 +19,8 @@ class Controller {
     uint32_t seed;
     uint64_t lastTick=0,activeMs=0,skyStart=0,demoUntil=0,nextFrame=0;
     std::time_t lastMinute=-1;
+    std::time_t shownStart=0,dismissedStart=0;
+    int shownMinutes=0;
     double previousCover=-1;
     int interval=0;
     bool dirty=true;
@@ -33,6 +35,14 @@ public:
     bool playing()const{return ui.page==lakeside::Rescue&&ui.game.active();}
     bool album()const{
         return ui.page==lakeside::Lake&&!grid&&!preview&&!sky&&ui.artPreview<0;
+    }
+    bool reminding()const{return shownStart!=0;}
+    const lakeside::Appointment* reminder(std::time_t wall)const{
+        int leadMinutes=lakeside::reminderMinutes[ui.prefs[lakeside::Reminder]];
+        if(!leadMinutes||ui.page!=lakeside::Lake||grid||preview||sky||!ui.agenda.fresh(wall))return nullptr;
+        auto event=ui.agenda.upcoming(wall);
+        if(!event||event->start==dismissedStart||event->start-wall>leadMinutes*60)return nullptr;
+        return event;
     }
     void demo(bool enabled){demoUntil=enabled?activeMs+21000:0;invalidate();}
     void setSky(int value){sky=value;skyStart=activeMs;grid=false;invalidate();}
@@ -57,6 +67,14 @@ public:
     enum class Save {None,Preferences,Scores};
     Save press(int key,uint64_t now){
         using namespace lakeside;
+        if(reminding()){
+            if(key==Escape){
+                dismissedStart=shownStart;
+                shownStart=0;
+                invalidate();
+            }
+            return Save::None;
+        }
         if(ui.page==Lake&&!ui.clockTyping()){
             if(key>='A'&&key<='Z'&&key!='G')grid=false;
             if(key=='G')grid=!grid;
@@ -92,11 +110,17 @@ public:
             activity=effects::Activity(scene,activeMs/1000.,seed,
                 activeMs<demoUntil?21.-(demoUntil-activeMs)/1000.:-1.);
         }
-        bool refresh=dirty||(playing()&&now>=nextFrame)||lastMinute!=wall/60||
+        auto event=reminder(wall);
+        auto start=event?event->start:0;
+        int minutes=event?int((start-wall+59)/60):0;
+        bool refresh=dirty||shownStart!=start||shownMinutes!=minutes||
+                     (playing()&&now>=nextFrame)||lastMinute!=wall/60||
                      air.cover!=previousCover||frame.moving!=animate;
         if(refresh){
+            shownStart=start;
+            shownMinutes=minutes;
             frame.moving=animate;
-            frame.render(lake::sceneTime(local,preview),ui,scan,glow,preview!=0,air.cover,wall,sky!=0);
+            frame.render(lake::sceneTime(local,preview),ui,scan,glow,preview!=0,air.cover,wall,sky!=0,event,minutes);
             lastMinute=wall/60;
             previousCover=air.cover;
             dirty=false;
@@ -116,7 +140,7 @@ public:
             out.updated=true;
         }
         out.pixels=pixels;
-        out.cursor=!dim&&!grid&&!ui.shake&&!ui.shortcuts&&ui.page<=Menu&&now%1200<750;
+        out.cursor=!reminding()&&!dim&&!grid&&!ui.shake&&!ui.shortcuts&&ui.page<=Menu&&now%1200<750;
         out.x=(clock?44+frame.shift.x:54)+12*int(ui.input.size());
         out.y=clock?328+frame.shift.y:121;
         return out;
