@@ -24,6 +24,7 @@ constexpr double cruise=165,fast=275;
 // tumbling, splash and recovery, even if another swimmer is already hooked.
 struct Toss {
     static constexpr double gravity=500, submerged=1.;
+    bool jumping=false;
     double start=0,impact=-10,x=0,y=0,vx=0,vy=0;
     double horizontal(double age)const{
         double pos=x+vx*age;
@@ -34,11 +35,24 @@ struct Toss {
     }
     double vertical(double age)const{return y+vy*age+gravity*age*age/2;}
     int launch(double now,double bx,double by,double speed){
+        jumping=false;
         start=now;
         x=bx;
         y=by-3;
         vx=std::clamp(speed*.68,-245.,245.);
         vy=-std::min(155.,100+std::abs(vx)*.24);
+        return landing();
+    }
+    int jump(double now,double from,double deckY,int direction){
+        jumping=true;
+        start=now;
+        x=from;
+        y=deckY-6;
+        vx=direction*104;
+        vy=-134;
+        return landing();
+    }
+    int landing(){
         double duration=(sqrt(vy*vy+2*gravity*(water-y))-vy)/gravity;
         impact=start+duration;
         return int(round(horizontal(duration)));
@@ -47,8 +61,8 @@ struct Toss {
 };
 
 enum class Mode {Free,Arcade};
-enum class Stage {Select,Play,Crash,Over};
-enum class Impact {None,Water,Vessel,Bridge,Wall,Landing,Bird};
+enum class Stage {Select,Play,Crash,Complete,Over};
+enum class Impact {None,Water,Vessel,Wall,Landing,Bird};
 
 struct Flock {
     struct Bird {double x,y;};
@@ -104,12 +118,12 @@ struct Flock {
 };
 
 struct BirdTraffic {
-    // A full crossing takes under 130 seconds, with at least 16 seconds
-    // between launches. A passing flock never has to evict an earlier one.
-    std::array<Flock,10> flocks{};
+    // A crossing takes under 130 seconds, with at least nine seconds
+    // between launches even on later levels.
+    std::array<Flock,16> flocks{};
     double cooldown=7;
     uint32_t seed=1984;
-    void update(double dt,int cam,double x,double y,double vx,bool flying,bool freePlay){
+    void update(double dt,int cam,double x,double y,double vx,bool flying,bool freePlay,int level){
         for(auto& flock:flocks)if(flock.count){
             flock.advance(dt);
             if(freePlay)flock.avoid(dt,x,y);
@@ -123,7 +137,8 @@ struct BirdTraffic {
             if(x-cam<205)direction=-1;
             if(x-cam>lake::W-205)direction=1;
             flock.spawn(cam,direction,(seed&2)!=0,seed);
-            cooldown=16+(seed>>8)%10;
+            int reduction=level<3?0:3+std::clamp(level-4,0,4);
+            cooldown=16-reduction+int((seed>>8)%10);
             return;
         }
     }
@@ -204,10 +219,22 @@ struct Game {
     };
     std::array<Survival,initial.size()> survival{};
     bool launched=false;
-    int lost=0;
-    static constexpr int lossLimit=3, incidentLimit=2;
+    int lost=0,level=1,savedBefore=0;
+    int wreckX=wreck,raftX=6710,trawlerX=1200,ferryX=3970;
+    static constexpr int perfectBonus=1000;
+    int levelSaved()const{return saved-savedBefore;}
+    bool perfect()const{return levelSaved()==int(initial.size());}
+    int incidentLimit()const{return level>=4?3:2;}
+    static constexpr int lossLimit=3;
     bool resolved(int i)const{return rescued[i]||survival[i].lostAt>=0;}
-    double roundStart=0,ferrySeen=-1;
+    double roundStart=0,ferrySeen=-1,trawlerSeen=-1;
+    static constexpr double abandonAt=30;
+    struct Flare {double start=-100,x=0,y=0;};
+    std::array<Flare,3> flares{};
+    double boatAge()const{return trawlerSeen<0?0:time-trawlerSeen;}
+    double boatMotion()const{return time-roundStart-std::max(0.,boatAge()-abandonAt);}
+    int boatDirection()const{return cos(.32*boatMotion())>=0?1:-1;}
+    double boatSink()const{return std::clamp((boatAge()-33)/7.,0.,1.);}
     static constexpr double sinkSeconds=60;
     // The deck goes awash first, then the wheelhouses and mast lights.
     double sink()const{
@@ -219,9 +246,13 @@ struct Game {
     struct Deck {double x,y,vx; int halfWidth;};
     Deck deck(int vessel)const{
         double t=time-roundStart;
-        if(vessel==raft)return {6710+55*sin(.24*t),water-6+1.5*sin(3*t),13.2*cos(.24*t),25};
-        if(vessel==trawler)return {1200+145*sin(.32*t),water-16+sin(2*t),46.4*cos(.32*t),43};
-        return {3970,water-36+sink(),0,99};
+        if(vessel==raft)return {raftX+55*sin(.24*t),water-6+1.5*sin(3*t),13.2*cos(.24*t),25};
+        if(vessel==trawler){
+            double phase=.32*boatMotion();
+            return {trawlerX+145*sin(phase),water-16+sin(2*t)+53*boatSink(),
+                    boatAge()>=abandonAt?0.:46.4*cos(phase),43};
+        }
+        return {double(ferryX),water-36+sink(),0,99};
     }
     int vessel(int i)const{
         // A thrown passenger returns as a swimmer, independent of their boat.
@@ -233,6 +264,24 @@ struct Game {
         for(int i=first;i<end;++i)
             if(!resolved(i)&&hook!=i&&tosses[i].impact<0)++count;
         return count;
+    }
+    void updateVessels(){
+        int cam=camera();
+        for(int v:{raft,trawler,ferry}){
+            auto boat=deck(v);
+            if(boat.x+boat.halfWidth<=cam||boat.x-boat.halfWidth>=cam+lake::W)continue;
+            if(v==ferry&&ferrySeen<0)ferrySeen=time;
+            if(v==trawler&&trawlerSeen<0)trawlerSeen=time;
+            if((v==ferry&&awash())||(v==trawler&&boatAge()>=abandonAt))continue;
+            auto& flare=flares[(v-raft)/2];
+            if(time-flare.start>=14&&waiting(v,incidentEnd(v)))
+                flare={time,boat.x+(v==trawler?boatDirection()*22:0),boat.y-(v==trawler?34:14)};
+        }
+        // Crew abandon ship even if the pilot has flown out of sight.
+        for(int i=trawler;i<ferry;++i){
+            if(boatAge()<abandonAt+(i-trawler)*1.25||resolved(i)||hook==i||vessel(i)!=trawler)continue;
+            sites[i]=tosses[i].jump(time,targetX(i),surface(i),i==trawler?-1:1);
+        }
     }
     double targetX(int i)const{
         // Ferry offsets stay relative to the wreck after people start floating.
@@ -324,12 +373,19 @@ struct Game {
     void nextRound(){
         if(aboard||unloading())return;
         for(int i=0;i<int(sites.size());++i)if(!resolved(i))return;
+        if(mode==Mode::Arcade){
+            if(stage!=Stage::Play)return;
+            if(perfect())score+=perfectBonus;
+            stage=Stage::Complete;
+            return;
+        }
         survival={};
         rescued.fill(false);
         delivered.fill(false);
         sites=initial;
         tosses={};
-        ferrySeen=-1;
+        ferrySeen=trawlerSeen=-1;
+        flares={};
         roundStart=time;
     }
     double pitch()const{
@@ -352,6 +408,53 @@ struct Game {
         birds.seed=uint32_t(std::time(nullptr));
         mode=choice;
         stage=select?Stage::Select:Stage::Play;
+    }
+    void arrangeSites(){
+        // Space out the full travel envelopes, including the moving trawler.
+        // The two slots by the bridge are for swimmers only.
+        auto pick=[&](int count){
+            birds.seed=effects::Event::hash(birds.seed+1);
+            return int(birds.seed%count);
+        };
+        std::array<int,14> centers{};
+        for(int i=0;i<int(centers.size());++i)centers[i]=420+520*i+pick(121)-60;
+        int middle=5+pick(4);
+        ferryX=centers[middle];
+        centers[middle]=0;
+        // Later levels add simultaneous calls beside the sinking ferry.
+        if(level>=5)centers[middle-1]=ferryX-200;
+        if(level>=6)centers[middle+1]=ferryX+200;
+        auto vesselSite=[&](){
+            std::vector<int> choices;
+            for(int i=2;i<int(centers.size());++i)
+                if(std::abs(centers[i]-ferryX)>350&&centers[i])choices.push_back(i);
+            int slot=choices[pick(int(choices.size()))];
+            return std::exchange(centers[slot],0);
+        };
+        wreckX=vesselSite();
+        raftX=vesselSite();
+        trawlerX=vesselSite();
+        sites[1]=wreckX+44;
+        sites[2]=wreckX-44;
+        int i=0;
+        for(int center:centers)if(center){
+            sites[i]=center;
+            i=i==0?3:i+1;
+        }
+    }
+    void continueShift(){
+        if(stage!=Stage::Complete)return;
+        Game next;
+        next.mode=Mode::Arcade;
+        next.level=level+1;
+        next.savedBefore=next.saved=saved;
+        next.score=score;
+        next.lost=std::max(0,lost-1);
+        next.x=nearest(x).x;
+        next.left=next.x==home;
+        next.birds.seed=birds.seed;
+        next.arrangeSites();
+        *this=std::move(next);
     }
     void crash(Impact cause){
         impact=cause;
@@ -383,8 +486,8 @@ struct Game {
             if(flock.struck)flock.scatter=.001;
         }
         if(!birdHits.empty())return Impact::Bird;
-        if(touches(wreck-29,water-10,wreck+29,water)||
-           touches(wreck-10,water-17,wreck-1,water))return Impact::Vessel;
+        if(touches(wreckX-29,water-10,wreckX+29,water)||
+           touches(wreckX-10,water-17,wreckX-1,water))return Impact::Vessel;
         for(int v:{raft,trawler,ferry}){
             auto boat=deck(v);
             double bx=boat.x,by=boat.y;
@@ -393,20 +496,12 @@ struct Game {
             };
             if(hits(-boat.halfWidth,v==raft?-2:0,boat.halfWidth*2))return Impact::Vessel;
             if(v==trawler){
-                auto part=[&](int dx,int dy,int w){return hits(boat.vx>=0?dx:-dx-w,dy,w);};
+                auto part=[&](int dx,int dy,int w){return hits(boatDirection()>0?dx:-dx-w,dy,w);};
                 if(part(15,-17,23)||part(21,-33,3)||part(-30,-23,2)||part(-46,-15,16))
                     return Impact::Vessel;
             }
             if(v==ferry&&sink()<60)for(int sign:{-1,1})
                 if(hits(sign*92-7,-14,14)||hits(sign*92-1,-24,4))return Impact::Vessel;
-        }
-        // Project the truss and roadway through the same parallax as the art.
-        // Piers are behind the flight path so the channel is traversable.
-        int span=coast::bridge+camera()-camera()/3;
-        if(touches(span-196,coast::road,span+197,coast::road+13))return Impact::Bridge;
-        for(int j=-180;j<180;j+=20){
-            int height=std::min(39,10+(180-std::abs(j+10))/2);
-            if(touches(span+j,coast::road-height,span+j+20,coast::road))return Impact::Bridge;
         }
         if(y+2>=water)return Impact::Water;
         return Impact::None;
@@ -434,6 +529,7 @@ struct Game {
         return !resolved(i)&&survival[i].remaining>0&&hook!=i&&
                vessel(i)!=ferry&&tosses[i].available(time);
     }
+    bool scouting()const{return !landed&&water-y>lake::H/2;}
     void emergencies(double dt){
         int activeCount=0;
         bool expired=false;
@@ -456,22 +552,17 @@ struct Game {
             if(live)++activeCount;
         }
         if(expired)nextRound();
-        // Passing an incident at capacity never starts an unseen countdown.
-        int cam=camera();
-        for(int first=0;first<int(sites.size())&&activeCount<incidentLimit;first=incidentEnd(first)){
-            bool visible=false;
+        // Cruise high to scout. Only new calls depend on proximity.
+        // Measure altitude from the water so deck height and bobbing don't
+        // change the safe flight path over different vessels.
+        if(landed||scouting())return;
+        for(int first=0;first<int(sites.size())&&activeCount<incidentLimit();first=incidentEnd(first)){
+            bool nearby=false;
             for(int i=first;i<incidentEnd(first);++i){
                 if(resolved(i)||survival[i].remaining>=0)continue;
-                int v=vessel(i);
-                if(v>=0){
-                    auto boat=deck(v);
-                    if(boat.x+boat.halfWidth>cam&&boat.x-boat.halfWidth<cam+lake::W)visible=true;
-                }else{
-                    double sx=targetX(i)-cam;
-                    if(sx>=0&&sx<lake::W)visible=true;
-                }
+                if(std::abs(targetX(i)-x)<=lake::W/4){nearby=true;break;}
             }
-            if(!visible)continue;
+            if(!nearby)continue;
             ++activeCount;
             for(int i=first;i<incidentEnd(first);++i){
                 if(resolved(i))continue;
@@ -490,11 +581,12 @@ struct Game {
         time+=dt;
         if(w||a||s||d||lower)idle=0;
         else if((idle+=dt)>=60){pause();return;}
-        birds.update(dt,camera(),x,y,vx,!landed,mode==Mode::Free);
+        birds.update(dt,camera(),x,y,vx,!landed,mode==Mode::Free,level);
+        if(!landed||w||trawlerSeen>=0)updateVessels();
         if(mode==Mode::Arcade&&(!landed||w||launched)){
             launched=true;
             emergencies(dt);
-            if(stage==Stage::Over)return;
+            if(stage!=Stage::Play)return;
         }
         if(unloading()){unload(dt);return;}
         if(landed&&!w)return;
@@ -513,11 +605,6 @@ struct Game {
             x=base.approach();
             vx=0;
             over=false;
-        }
-        if(ferrySeen<0){
-            auto ship=deck(ferry);
-            if(ship.x+ship.halfWidth>camera()&&ship.x-ship.halfWidth<camera()+lake::W)
-                ferrySeen=time;
         }
         if(mode==Mode::Arcade){
             y=std::max(62.,ny);
@@ -744,6 +831,16 @@ inline void tumble(lake::Frame& f,const Toss& arc,double now,int cam){
     double age=now-arc.start;
     int x=int(round(arc.horizontal(age)))-cam,y=int(round(arc.vertical(age)));
     if(x<-10||x>lake::W+10)return;
+    if(arc.jumping){
+        Survivor p{f,x,y-5};
+        int kick=age<.32?4:1;
+        for(int side:{-1,1}){
+            p.arm(side,side*4,1,side*5,age<.32?-2:3);
+            p.limb(side,7,side*kick,10,mint);
+        }
+        p.body();
+        return;
+    }
     double angle=std::copysign(age*10,arc.vx),c=cos(angle),s=sin(angle);
     auto dot=[&](int u,int v,lake::Color color){
         f.box(x+round(u*c-v*s),y+round(u*s+v*c),2,2,1,color);
@@ -899,10 +996,35 @@ inline void runner(lake::Frame& f,int x,double distance){
 
 // Emit smoke from the engine amidships. Older puffs stay behind as the
 // fishing boat changes course, while the flames stay on the deck.
-inline void engineFire(lake::Frame& f,int x,int y,double t){
+inline void distressFlare(lake::Frame& f,const Game::Flare& flare,double time,int cam){
+    double age=time-flare.start;
+    if(age<0||age>=3.6)return;
+    auto height=[](double t){
+        return t<1?148*t*(2-t):148-24*(t-1);
+    };
+    double x=flare.x-cam+15*age,y=flare.y-height(age);
+    if(x<-50||x>lake::W+50)return;
+    double fade=std::min(1.,(3.6-age)*1.6);
+    for(int i=1;i<=16;++i){
+        double t=age-i*.035;
+        if(t<0)break;
+        f.box(flare.x-cam+15*t+sin(12*t)*i*.18,flare.y-height(t),2,2,
+              fade*(17-i)/19,i<5?amber:0xff6442);
+    }
+    for(int i=0;i<10;++i){
+        double u=fmod(age*1.9+i*.37,1.);
+        f.box(x+sin(i*11)*u*13,y+u*u*24,1,2,fade*(1-u),amber);
+    }
+    for(int r=8;r>1;r-=2)f.box(x-r,y-r,r*2+1,r*2+1,fade*.12,0xff4824);
+    f.box(x-4,y-1,9,3,fade,0xff562b);
+    f.box(x-1,y-4,3,9,fade,amber);
+    f.box(x-1,y-1,3,3,fade,0xfff9d8);
+}
+
+inline void engineFire(lake::Frame& f,int x,int y,double t,double stopped){
     for(int i=0;i<14;++i){
         double age=fmod(t+i*.14,1.96);
-        int px=x+int(145*(sin(.32*(t-age))-sin(.32*t))+4*sin(6*age+i));
+        int px=x+int(145*(sin(.32*(t-std::max(age,stopped)))-sin(.32*(t-stopped)))+4*sin(6*age+i));
         int py=y-12-int(31*age);
         int radius=3+int(5*age);
         for(int j=-radius;j<=radius;j+=2){
@@ -928,7 +1050,7 @@ inline void engineFire(lake::Frame& f,int x,int y,double t){
 
 // All vessel art uses the same deck coordinates as the winch and passengers.
 inline void vessels(lake::Frame& f,const Game& g,int cam){
-    int wreck=Game::wreck-cam;
+    int wreck=g.wreckX-cam;
     // Inverted keel and a broken mast trailing into the water.
     for(int j=0;j<11;++j){
         int r=12+int(17*sqrt(j/10.));
@@ -943,7 +1065,7 @@ inline void vessels(lake::Frame& f,const Game& g,int cam){
         auto deck=g.deck(v);
         int x=int(round(deck.x))-cam,y=int(round(deck.y)),r=deck.halfWidth;
         if(x+r<-40||x-r>680)continue;
-        // Clip the hull and fittings to the waterline as the ferry sinks.
+        // Clip hulls and fittings to the waterline as vessels sink.
         auto paint=[&](int dx,int dy,int w,int h,lake::Color color){
             int top=y+dy;
             if(top<=water)f.box(x+dx,top,w,std::min(h,water+1-top),1,color);
@@ -956,7 +1078,8 @@ inline void vessels(lake::Frame& f,const Game& g,int cam){
             paint(-19,0,38,1,white);
             paint(-1,-5,2,5,amber);
         }else if(v==Game::trawler){
-            int dir=deck.vx>=0?1:-1;
+            if(g.boatSink()>=1)continue;
+            int dir=g.boatDirection();
             auto boat=[&](int dx,int dy,int w,int h,lake::Color c){
                 paint(dir>0?dx:-dx-w,dy,w,h,c);
             };
@@ -972,8 +1095,8 @@ inline void vessels(lake::Frame& f,const Game& g,int cam){
             for(int j=0;j<17;++j)boat(-30-j,-23+j/2,2,1,mint);
             boat(-46,-15,1,10,mint);
             boat(-47,-5,3,3,amber);
-            engineFire(f,x,y,g.time-g.roundStart);
-            for(int j=0;j<8;j++)
+            if(y<water)engineFire(f,x,y,g.time-g.roundStart,std::max(0.,g.boatAge()-Game::abandonAt));
+            if(g.boatAge()<Game::abandonAt)for(int j=0;j<8;j++)
                 f.box(x-dir*(39+j*4+int(fmod(g.time*36,4))),water+1+j%3,5,1,.85-j*.09,mint);
         }else{
             if(g.sink()>=60)continue;
@@ -1001,12 +1124,18 @@ inline void vessels(lake::Frame& f,const Game& g,int cam){
 }
 
 inline const char* localHint(const Game& g){
-    if(std::abs(g.x-Game::wreck)<105&&g.waiting(1,3))
+    if(std::abs(g.x-g.wreckX)<105&&g.waiting(1,3))
         return "CAPSIZED SAILBOAT   CHECK BOTH SIDES";
     if(std::abs(g.x-g.deck(Game::raft).x)<105&&g.waiting(Game::raft,Game::trawler))
         return "DRIFTING RAFT   CENTER THE BASKET ON ONE PERSON";
-    if(std::abs(g.x-g.deck(Game::trawler).x)<155&&g.waiting(Game::trawler,Game::ferry))
-        return "BOAT ON FIRE   MATCH SPEED OR WAIT FOR THE TURN";
+    if(std::abs(g.x-g.deck(Game::trawler).x)<155){
+        if(g.waiting(Game::trawler,Game::ferry))
+            return g.boatAge()>=Game::abandonAt-4?"ABANDON SHIP   WATCH FOR THE SPLASH":
+                "BOAT ON FIRE   MATCH SPEED OR WAIT FOR THE TURN";
+        for(int i=Game::trawler;i<Game::ferry;++i)
+            if(!g.resolved(i)&&g.tosses[i].jumping)
+                return g.time<g.tosses[i].impact?"ABANDON SHIP   WATCH FOR THE SPLASH":"FISHING CREW IN THE WATER";
+    }
     if(std::abs(g.x-g.deck(Game::ferry).x)<180&&g.waiting(Game::ferry,int(g.sites.size())))
         return g.awash()?"FERRY PASSENGERS IN THE WATER":"SINKING FERRY   RETURN FOR EVERY PASSENGER";
     return "HOLD SPACE TO LOWER   RELEASE TO LIFT";
@@ -1053,13 +1182,26 @@ inline void leaderboard(lake::Frame& f,const Game& g,const HighScores& scores){
            g.stage==Stage::Over?"ENTER RETRY    M MODES    ESC BACK":"TAB OR ESC BACK",320,254,1,1,true);
 }
 
+inline void completeShift(lake::Frame& f,const Game& g){
+    panel(f);
+    f.text("SHIFT COMPLETE",320,66,4,1,true);
+    f.text("LEVEL "+std::to_string(g.level)+"    SAVED "+std::to_string(g.levelSaved())+"/24",320,118,2,1,true);
+    f.text(g.perfect()?"PERFECT RESCUE   "+std::to_string(Game::perfectBonus)+" BONUS":
+           std::to_string(int(Game::initial.size())-g.levelSaved())+" LOST THIS LEVEL",320,143,2,1,true,amber);
+    f.text("SCORE "+std::to_string(g.score),320,169,3,1,true);
+    if(g.lost)f.text("1 LOSS FORGIVEN    LOST "+std::to_string(g.lost-1)+"/3",320,198,1,1,true,amber);
+    const char* challenge=g.level==1?"NEW RESCUE LOCATIONS":g.level==2?"MORE BIRD TRAFFIC":
+        g.level==3?"THREE ACTIVE EMERGENCIES":g.level<6?"SWIMMERS NEAR THE FERRY":"BUSY SKIES AND FERRY RESCUES";
+    f.text("NEXT   LEVEL "+std::to_string(g.level+1)+"   "+challenge,320,218,1,1,true);
+    f.text("ENTER CONTINUE    ESC FINISH RUN",320,254,1,1,true);
+}
+
 inline void endShift(lake::Frame& f,const Game& g,const HighScores& scores){
     panel(f);
     f.text("SHIFT OVER",320,66,4,1,true);
-    const char* cause=g.lost==Game::lossLimit?"3 SURVIVORS LOST":g.impact==Impact::Bird?"BIRD STRIKE":
+    const char* cause=g.impact==Impact::None&&g.lost<Game::lossLimit?"RUN COMPLETE":g.lost==Game::lossLimit?"3 SURVIVORS LOST":g.impact==Impact::Bird?"BIRD STRIKE":
         g.impact==Impact::Water?"WATER IMPACT":
         g.impact==Impact::Vessel?"VESSEL COLLISION":
-        g.impact==Impact::Bridge?"BRIDGE STRIKE":
         g.impact==Impact::Wall?"ROOFTOP COLLISION":"HARD LANDING";
     f.text(cause,320,125,2,1,true,amber);
     f.text("SAVED "+std::to_string(g.saved)+"  LOST "+std::to_string(g.lost),320,151,2,1,true);
@@ -1069,11 +1211,11 @@ inline void endShift(lake::Frame& f,const Game& g,const HighScores& scores){
         f.text("TYPE INITIALS    BACKSPACE EDIT    ENTER SAVE    ESC SKIP",320,254,1,1,true);
         return;
     }
-    f.text(g.lost==Game::lossLimit?"GET THEM IN THE BASKET TO STOP THE TIMER":
+    f.text(g.impact==Impact::None&&g.lost<Game::lossLimit?"RUN ENDED AFTER A COMPLETED SHIFT":
+           g.lost==Game::lossLimit?"GET THEM IN THE BASKET TO STOP THE TIMER":
            g.impact==Impact::Bird?"CHANGE ALTITUDE TO PASS THE FLOCK":
            g.impact==Impact::Landing?"TAP S AND LET THE HELICOPTER SETTLE":
            g.impact==Impact::Wall?"RETRACT THE BASKET AND CENTER OVER H":
-           g.impact==Impact::Bridge?"CLEAR THE TRUSS OR FLY BELOW THE ROAD":
            "KEEP THE AIRCRAFT CLEAR AND LOWER THE BASKET",320,209,1,1,true);
     f.text("ENTER RETRY    M MODES    TAB SCORES    ESC CLOCK",320,254,1,1,true);
 }
@@ -1168,6 +1310,7 @@ inline void draw(lake::Frame& f,const Game& g,const HighScores& scores){
         std::copy_n(background.begin()+coast::stride*y+cam/3,640,f.pixels.begin()+640*y);
     coast::activity(f,cam/3,g.time);
     vessels(f,g,cam);
+    for(const auto& flare:g.flares)distressFlare(f,flare,g.time,cam);
     // Foreground buoys give a reading of speed even over open water.
     for(int i=170;i<width;i+=390){
         int y=332+int(2*sin(g.time*3+i));
@@ -1197,6 +1340,7 @@ inline void draw(lake::Frame& f,const Game& g,const HighScores& scores){
         f.box(door-4,roof-24,9,3,1,white);
     }
 
+    if(g.stage==Stage::Complete){completeShift(f,g);return;}
     if(g.showScores){leaderboard(f,g,scores);return;}
     if(g.stage==Stage::Select){selectMode(f,g.mode);return;}
     for(const auto& flock:g.birds.flocks)drawBirds(f,flock,cam);
@@ -1306,8 +1450,12 @@ inline void draw(lake::Frame& f,const Game& g,const HighScores& scores){
     f.text("ABOARD "+std::to_string(g.aboard)+"/6",502,12,2);
     auto base=nearest(g.x);
     if(g.mode==Mode::Arcade){
-        f.text("ARCADE   LOST "+std::to_string(g.lost)+"/3",14,42,1,1,false,amber);
+        int remaining=0;
+        for(int i=0;i<int(g.sites.size());++i)if(!g.resolved(i))++remaining;
+        f.text("LEVEL "+std::to_string(g.level)+"   LOST "+std::to_string(g.lost)+"/3   LEFT "+
+               std::to_string(remaining),14,42,1,1,false,amber);
         f.text("SCORE "+std::to_string(g.score),14,56,2,1,false,mint);
+        if(g.scouting())f.text("SCOUTING",14,77,1,1,false,mint);
         if(g.time-g.awardAt<1.8){
             f.text(std::to_string(g.lastAward)+" PTS",320,80,2,1,true,amber);
             if(g.groupBonus)f.text("INCLUDES 250 GROUP BONUS",320,101,1,1,true,amber);

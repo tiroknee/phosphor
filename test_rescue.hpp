@@ -442,17 +442,21 @@ inline void testRescue(){
     approach(Game::wreck,293);
     fly('S',12);
     assert(g.impact==Impact::Vessel);
-    approach(900,120);
-    g.saved=5;
-    g.aboard=3;
-    fly('S',24);
-    assert(g.impact==Impact::Bridge&&g.saved==5&&g.aboard==0);
-    shot("bridge-crash");
-    fly(0,120);
-    assert(g.stage==Stage::Over&&g.saved==5);
-    approach(900,227);
-    fly('W',15);
-    assert(g.impact==Impact::Bridge);
+    // Cross the background roadway westbound, land, then fly east
+    // through the truss. Keep bird traffic out of this flight.
+    approach(1760,180);
+    g.birds.cooldown=1000;
+    g.aboard=1;
+    g.rescued[0]=true;
+    fly('A',600);
+    fly(0,60);
+    assert(g.impact==Impact::None&&std::abs(g.x-rescue::westPad)<2);
+    fly('S',19);
+    fly(0,150);
+    assert(g.landed&&g.saved==1&&!g.unloading());
+    fly('W',31);
+    fly('D',600);
+    assert(g.x>1600&&g.active()&&g.impact==Impact::None);
     // An arcade pickup below the bridge must remain possible.
     approach(630,225);
     fly(' ',90);
@@ -565,12 +569,38 @@ inline void testRescue(){
     fly(0,360);
     assert(g.impact==Impact::None);
 
+    // Fly the whole route above the activation zone. The fishing boat
+    // still sinks on schedule, even with no countdowns running.
+    approach(rescue::home,100);
+    g.birds.cooldown=1000;
+    g.boost=true;
+    fly('A',1390);
+    fly(0,41*60);
+    assert(g.scouting()&&g.boatSink()==1&&g.lost==0&&g.stage==Stage::Play);
+    for(const auto& timer:g.survival)assert(timer.remaining<0);
+    g.x=g.targetX(Game::trawler);
+    g.y=rescue::water-lake::H/2-1;
+    fly(0,1);
+    assert(!g.ticking(Game::trawler));
+    ++g.y;
+    fly(0,1);
+    assert(g.ticking(Game::trawler)&&g.ticking(Game::trawler+1));
+    g.y=100;
+    fly(0,60);
+    assert(g.survival[Game::trawler].remaining<59.1);
+
     // The initial pad is safe. A wreck pair shares the second slot.
     g.start(Mode::Arcade);
     g.birds.cooldown=1000;
     fly(0,120);
     assert(g.survival[0].remaining<0);
     fly('W',30);
+    assert(g.survival[0].remaining<0);
+    g.x=g.targetX(0)+161;
+    fly(0,1);
+    assert(g.survival[0].remaining<0);
+    g.x-=1;
+    fly(0,20);
     assert(g.survival[0].remaining>59&&g.survival[0].remaining<60);
     g.x=Game::wreck;
     fly(0,60);
@@ -615,7 +645,7 @@ inline void testRescue(){
     g.x=g.targetX(0);
     fly(' ',90);
     assert(g.hook==-1);
-    approach(6600,110);
+    approach(6600,160);
     fly(0,60);
     assert(g.survival[Game::raft].remaining>119);
     g.x=1200;
@@ -629,7 +659,9 @@ inline void testRescue(){
 
     // The ferry sinks offscreen. A full load can make the round trip
     // from the ferry to Seattle before the remaining swimmers expire.
-    approach(3970,100);
+    approach(3970,160);
+    fly(0,1);
+    g.y=100;
     g.birds.cooldown=1000;
     fly(0,44*60);
     assert(!g.awash()&&!g.ticking(Game::ferry));
@@ -650,7 +682,9 @@ inline void testRescue(){
     g.rescued[23]=false;
     g.survival[23].remaining=.05;
     fly(0,10);
-    assert(g.lost==1&&!g.resolved(23)&&!g.resolved(0)&&g.saved==6);
+    assert(g.lost==1&&g.stage==Stage::Complete&&g.saved==6);
+    ui.press(Enter,0);
+    assert(g.level==2&&g.lost==0&&!g.resolved(23)&&!g.resolved(0)&&g.saved==6);
     g.start(Mode::Free);
     g.landed=false;
     g.x=Game::wreck;
@@ -729,4 +763,167 @@ inline void testRescue(){
     g.deliver(1);
     g.deliver(2);
     assert(g.saved==2&&g.score==0&&!g.groupBonus);
+
+    // Completion waits for the last runner, pays once and freezes the world.
+    g.start(Mode::Arcade);
+    g.birds.seed=42;
+    g.rescued.fill(true);
+    g.delivered.fill(true);
+    g.delivered[0]=false;
+    g.aboard=1;
+    g.saved=23;
+    g.score=4000;
+    g.x=rescue::westPad;
+    fly(0,60);
+    assert(g.stage==Stage::Play&&g.saved==23);
+    fly(0,60);
+    assert(g.stage==Stage::Complete&&g.saved==24&&g.score==5100);
+    double done=g.time;
+    fly('W',120);
+    assert(g.time==done&&g.score==5100);
+    shot("perfect");
+    ui.press(Enter,0);
+    assert(g.landed&&g.level==2&&g.saved==24&&g.score==5100&&g.levelSaved()==0);
+    assert(g.x==rescue::westPad&&!g.left&&!g.w&&!g.launched&&g.ferrySeen<0);
+    assert(g.sites!=Game::initial&&g.incidentLimit()==2);
+    assert(g.sites[1]==g.wreckX+44&&g.sites[2]==g.wreckX-44);
+    g.x=g.wreckX;
+    g.y=293;
+    assert(g.hazard()==Impact::Vessel);
+    g.saved+=22;
+    g.lost=2;
+    g.rescued.fill(true);
+    g.nextRound();
+    assert(!g.perfect()&&g.score==5100);
+    shot("forgiven");
+    ui.press(Enter,0);
+    assert(g.level==3&&g.lost==1&&g.incidentLimit()==2);
+    g.rescued.fill(true);
+    g.saved+=24;
+    g.nextRound();
+    assert(g.perfect()&&g.score==6100);
+    ui.press(Enter,0);
+    assert(g.level==4&&g.lost==0&&g.incidentLimit()==3);
+    g.rescued.fill(true);
+    g.saved+=24;
+    g.nextRound();
+    ui.press(Escape,0);
+    assert(g.stage==Stage::Over&&g.entering(ui.scores));
+    ui.press(Escape,0);
+    ui.press(Enter,0);
+    assert(g.level==1&&g.score==0&&g.saved==0&&g.sites==Game::initial);
+
+    // Sweep randomized layouts. Allow room for the entire moving hull,
+    // and keep the bridge and both hospitals accessible.
+    for(int seed=1;seed<=200;++seed){
+        g.start(Mode::Arcade);
+        g.birds.seed=seed;
+        for(int level=2;level<=10;++level){
+            g.stage=Stage::Complete;
+            g.continueShift();
+            assert(g.level==level&&g.ferryX>2800&&g.ferryX<4800);
+            std::vector<std::pair<int,int>> areas={{g.wreckX,50},{g.trawlerX,190},
+                {g.raftX,80},{g.ferryX,100}};
+            for(auto area:areas)assert(area.first-area.second>1200);
+            for(int i=0;i<Game::raft;++i)if(i!=1&&i!=2)areas.push_back({g.sites[i],10});
+            for(int i=0;i<int(areas.size());++i){
+                auto [x,r]=areas[i];
+                assert(x-r>240&&x+r<rescue::home-125);
+                for(int j=0;j<i;++j)assert(std::abs(x-areas[j].first)>r+areas[j].second);
+            }
+            if(level>=6){
+                g.x=g.ferryX;
+                g.y=160;
+                g.landed=false;
+                g.advance(.05);
+                assert(g.ferrySeen>=0&&g.survival[Game::ferry].remaining==60);
+                // Sweep both sides of the ferry to activate each swimmer.
+                g.x-=60;
+                g.advance(.05);
+                g.x+=120;
+                g.advance(.05);
+                g.x=g.ferryX;
+                int swimmers=0;
+                for(int i=0;i<Game::raft;++i)if(g.ticking(i))++swimmers;
+                assert(swimmers==2);
+                if(seed==1&&level==6)shot("busy");
+            }
+        }
+    }
+    rescue::BirdTraffic early,late;
+    early.update(8,2000,2320,120,0,true,false,1);
+    late.update(8,2000,2320,120,0,true,false,8);
+    assert(early.cooldown-late.cooldown==7&&late.cooldown>=9);
+
+    // Distress signals use simulation time and originate at the vessel.
+    for(int v:{Game::raft,Game::trawler,Game::ferry}){
+        approach(g.deck(v).x,110);
+        g.x=g.deck(v).x;
+        g.birds.cooldown=1000;
+        fly(0,60);
+        auto& flare=g.flares[(v-Game::raft)/2];
+        assert(flare.start>0&&std::abs(flare.x-g.deck(v).x)<80);
+        double first=flare.start;
+        g.pause();
+        double frozen=g.time;
+        fly(0,60);
+        assert(g.time==frozen);
+        ui.press(Enter,0);
+        fly(0,14*60);
+        assert(flare.start>first);
+        double last=flare.start;
+        for(int i=v;i<Game::incidentEnd(v);++i)g.rescued[i]=true;
+        fly(0,14*60);
+        assert(flare.start==last);
+    }
+    approach(2100,160);
+    g.birds.cooldown=1000;
+    fly(0,60);
+    assert(g.trawlerSeen<0);
+    g.x=1200;
+    fly(0,60);
+    assert(g.trawlerSeen>0);
+    g.x=2100;
+    fly(0,29*60+15);
+    int crew=Game::trawler;
+    assert(g.tosses[crew].jumping&&g.vessel(crew+1)==crew);
+    assert(g.tosses[crew].impact>g.time&&g.deck(crew).vx==0);
+    g.x=g.deck(crew).x;
+    shot("abandon");
+    double frozenTimer=g.survival[crew].remaining;
+    fly(0,60);
+    assert(g.survival[crew].remaining==frozenTimer);
+    fly(0,120);
+    assert(g.vessel(crew+1)<0&&g.ticking(crew)&&g.ticking(crew+1));
+    assert(g.targetX(crew)<g.x-50&&g.targetX(crew+1)>g.x+50);
+    assert(g.survival[crew].remaining<60&&g.survival[crew].remaining>57);
+    fly(0,420);
+    assert(g.boatSink()==1);
+    g.y=297;
+    assert(g.hazard()==Impact::None);
+    g.y=230;
+    for(int i=crew;i<crew+2;++i){
+        g.x=g.targetX(i);
+        fly(' ',80);
+        assert(g.hook==i);
+        fly(0,75);
+        assert(g.rescued[i]);
+    }
+    g.x=rescue::westPad;
+    g.landed=true;
+    fly(0,130);
+    assert(g.saved==2&&g.groupBonus&&g.score>450);
+    // An attached rider and a boarded one must never jump.
+    g.start(Mode::Free);
+    g.time=32;
+    g.trawlerSeen=1;
+    g.hook=crew;
+    g.rescued[crew+1]=true;
+    g.updateVessels();
+    assert(g.tosses[crew].impact<0&&g.tosses[crew+1].impact<0);
+    g.hook=-1;
+    g.rescued[crew]=true;
+    g.rescued.fill(true);
+    g.nextRound();
+    assert(g.trawlerSeen<0&&g.boatSink()==0&&g.flares[1].start<0);
 }

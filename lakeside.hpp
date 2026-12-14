@@ -167,7 +167,10 @@ struct UI {
         if(page==Rescue){
             using rescue::Mode;
             using rescue::Stage;
-            if(game.showScores){
+            if(game.stage==Stage::Complete){
+                if(k==Enter)game.continueShift();
+                else if(k==Escape)game.stage=Stage::Over;
+            }else if(game.showScores){
                 if(game.stage==Stage::Over&&k==Enter)game.start(game.mode);
                 else if(game.stage==Stage::Over&&k=='M')game.start(game.mode,true);
                 else if(k==Escape||k==Tab||k==Enter)game.showScores=false;
