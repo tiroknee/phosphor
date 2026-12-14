@@ -164,10 +164,23 @@ struct UI {
             return false;
         }
         if(page==Rescue){
-            if(k==Escape){
-                if(game.paused)home();
-                else game.pause();
-            }else if(k==Enter)game.paused=false;
+            using rescue::Mode;
+            using rescue::Stage;
+            if(game.stage==Stage::Select){
+                if(k==Escape)home();
+                else if(k==Enter)game.start(game.mode);
+                else if(k=='1')game.mode=Mode::Free;
+                else if(k=='2')game.mode=Mode::Arcade;
+                else if(k=='W'||k=='S'||k==Up||k==Down)
+                    game.mode=game.mode==Mode::Free?Mode::Arcade:Mode::Free;
+            }else if(game.stage==Stage::Over||game.paused){
+                if(k==Escape)home();
+                else if(k=='M')game.start(game.mode,true);
+                else if(k==Enter){
+                    if(game.paused)game.paused=false;
+                    else game.start(game.mode);
+                }
+            }else if(k==Escape)game.pause();
             else game.key(k,true);
             return false;
         }
@@ -213,7 +226,7 @@ struct UI {
                 for(int n=0;n<4;n++)if(string(commands[n]).find(input)==0)pick=n;
             }
             if(k==Enter){
-                if(input=="RESCUE"){page=Rescue;game=rescue::Game{};}
+                if(input=="RESCUE"){page=Rescue;game.start(rescue::Mode::Free,true);}
                 else if(!input.empty()&&input!=commands[pick])unknown=true;
                 else {page=Page(Weather+pick);scroll=row=offset=0;}
                 input.clear();

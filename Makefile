@@ -10,7 +10,7 @@ SYSTEMD_FLAGS = $(shell pkg-config --exists libsystemd && echo -DPHOSPHOR_SYSTEM
 DRM_FLAGS = $(shell pkg-config --exists libdrm && echo -DPHOSPHOR_DRM && pkg-config --cflags --libs libdrm)
 endif
 
-build/phosphor: main.cpp health.hpp display_power.hpp photo_worker.hpp lake.hpp rescue.hpp scenery.hpp motion.hpp lakeside.hpp agenda.hpp effects.hpp living.hpp weather.hpp weather_worker.hpp agenda_worker.hpp
+build/phosphor: main.cpp health.hpp display_power.hpp photo_worker.hpp lake.hpp rescue.hpp rescue_coast.hpp scenery.hpp motion.hpp lakeside.hpp agenda.hpp effects.hpp living.hpp weather.hpp weather_worker.hpp agenda_worker.hpp
 	mkdir -p build
 	$(CXX) $(CXXFLAGS) main.cpp -o $@ $(SDL_FLAGS) $(DRM_FLAGS) $(SYSTEMD_FLAGS)
 
@@ -22,7 +22,7 @@ test: build/test
 	@if test -x build/photo-env/bin/python; then build/photo-env/bin/python -B test_photos.py; else echo "Skipping optional photo tests (run make photos)"; fi
 	@if test -x build/calendar-env/bin/python; then build/calendar-env/bin/python -B test_agenda.py; else echo "Skipping optional calendar tests (run make calendar)"; fi
 
-build/test: test.cpp test_rescue.hpp test_ui.hpp test_controls.hpp test_scenery.hpp lake.hpp rescue.hpp scenery.hpp motion.hpp lakeside.hpp agenda.hpp effects.hpp living.hpp weather.hpp test_weather.hpp test_effects.hpp
+build/test: test.cpp test_rescue.hpp test_ui.hpp test_controls.hpp test_scenery.hpp lake.hpp rescue.hpp rescue_coast.hpp scenery.hpp motion.hpp lakeside.hpp agenda.hpp effects.hpp living.hpp weather.hpp test_weather.hpp test_effects.hpp
 	mkdir -p build
 	$(CXX) $(CXXFLAGS) test.cpp -o $@
 

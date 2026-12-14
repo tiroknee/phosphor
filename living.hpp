@@ -46,6 +46,17 @@ struct Activity {
     }
 };
 
+// Shared wing motion for the clock's distant birds and Sound Rescue.
+inline double wingSlope(double phase,bool condor){
+    double wing=condor?.5+.18*sin(phase*2):.35+.13*sin(phase*3);
+    if(fmod(phase,3.8)<1.9)wing+=.68*sin(phase*9.92);
+    return wing;
+}
+inline int wingRise(int j,int span,double wing){
+    double u=double(j)/span;
+    return int(std::round(u*wing*span*.57+1.5*sin(u*3.14)));
+}
+
 // Paint only the moving details over a fresh copy of the cached landscape.
 class Living {
     using Color=lake::Color;
@@ -77,13 +88,11 @@ class Living {
             if(x< -16||x>656)continue;
             int y=55+(seed>>3)%76+int(9*sin(.55*phase)+13*cos(x*.008+n*.45))
                   +(n%2?1:-1)*n*7;
-            double wing=condor?.5+.18*sin(phase*2):.35+.13*sin(phase*3);
-            if(fmod(phase,3.8)<1.9)wing+=.68*sin(phase*9.92);
+            double wing=wingSlope(phase,condor);
             int span=condor?11:7+n%2;
             Color edge=lake::mix(0x7ac3a7,0x021511,base.daylight*lake::smooth((y-55)/70.));
             for(int side:{-1,1})for(int j=1;j<=span;j++){
-                double u=double(j)/span;
-                int v=int(std::round(u*wing*span*.57+1.5*sin(u*3.14)));
+                int v=wingRise(j,span,wing);
                 dot(x+j*side,y-v-1,0xb7ffda,.34*base.daylight);
                 dot(x+j*side,y-v,edge,.95);
                 if(j<span*.7)dot(x+j*side,y-v+1,edge,.8);

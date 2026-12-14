@@ -90,7 +90,7 @@ void run(Options o){
     Wake wake;
     lakeside::Screen frame;
     lakeside::UI ui;
-    if(o.rescue){ui.page=lakeside::Rescue;o.grid=false;}
+    if(o.rescue){ui.page=lakeside::Rescue;ui.game.start(rescue::Mode::Free,true);o.grid=false;}
     lakeside::WeatherWorker weather(ui);
     lakeside::AgendaWorker calendar;
     lakeside::PhotoWorker photos;
@@ -112,10 +112,10 @@ void run(Options o){
         watchdog.tick(now);
         if(now-lastTick>1000)health::record("slow_loop",now-lastTick);
         if(!dim&&ui.page==lakeside::Lake&&!o.grid)activeMs+=now-lastTick;
-        if(ui.page==lakeside::Rescue&&!ui.game.paused){
+        if(ui.page==lakeside::Rescue&&ui.game.active()){
             ui.game.boost=(SDL_GetModState()&SDL_KMOD_SHIFT)!=0;
             ui.game.advance((now-lastTick)/1000.);
-            if(ui.game.paused)lastMinute=-1;
+            if(!ui.game.active())lastMinute=-1;
         }
         lastTick=now;
         if(o.seconds&&now>=uint64_t(o.seconds)*1000)break;
@@ -228,7 +228,7 @@ void run(Options o){
             activity=effects::Activity(scene,activeMs/1000.,seed,
                 demo?21.-(demoUntil-activeMs)/1000.:-1.);
         }
-        bool playing=ui.page==lakeside::Rescue&&!ui.game.paused;
+        bool playing=ui.page==lakeside::Rescue&&ui.game.active();
         bool refresh=(playing&&now>=nextFrame)||lastMinute!=minute||air.cover!=previousCover||frame.moving!=animate;
         frame.moving=animate;
         if(refresh){

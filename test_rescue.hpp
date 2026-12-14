@@ -23,6 +23,10 @@ inline void testRescue(){
         for(auto p:frame.pixels)for(int shift:{16,8,0})out.put(char(p>>shift));
         assert(out.good());
     };
+    assert(g.stage==rescue::Stage::Select);
+    shot("modes");
+    ui.press(Enter,0);
+    assert(g.mode==rescue::Mode::Free&&g.stage==rescue::Stage::Play);
     shot("base");
     fly(Up,12);
     assert(g.landed);
@@ -68,9 +72,13 @@ inline void testRescue(){
     fly('D',90);
     assert(g.paused&&!g.lower&&g.x==x);
     ui.press(Enter,0);
-    fly('A',1200);
+    g.boost=true;
+    fly('A',1800);
     assert(g.camera()==0&&g.x==46);
     shot("west");
+    fly('D',1800);
+    assert(g.camera()==rescue::width-lake::W);
+    shot("east");
     fly(0,3700);
     assert(g.paused);
     ui.press(Escape,0);
@@ -128,8 +136,6 @@ inline void testRescue(){
 
     // Take the same pickup through a safe departure, a tap, and a full boost.
     g=rescue::Game{};
-    // Isolate this swimmer from the trawler crossing the splash site.
-    g.rescued[rescue::Game::trawler]=g.rescued[rescue::Game::trawler+1]=true;
     g.x=g.sites[3];
     g.y=220;
     g.landed=false;
@@ -205,7 +211,7 @@ inline void testRescue(){
     for(int side:{-1,1}){
         rescue::Toss edge;
         int destination=edge.launch(0,side<0?50:rescue::home-120,110,side*330);
-        assert(destination>=50&&destination<=rescue::home-120);
+        assert(destination>=rescue::westPad+125&&destination<=rescue::home-125);
     }
     using rescue::Game;
     // A fixed hover can intercept the raft, but the basket must be centered.
@@ -285,7 +291,42 @@ inline void testRescue(){
     fly(0,72);
     assert(g.aboard==2);
 
-    // Rescue everyone and deliver in three trips, leaving two ferry
+    // Eagle Harbor is open water, including at the former rooftop.
+    g=Game{};
+    g.landed=false;
+    g.x=3420;
+    g.y=rescue::roof-2;
+    g.aboard=1;
+    fly('S',60);
+    assert(!g.landed&&g.y>rescue::roof&&g.aboard==1);
+    assert(rescue::nearest(g.x).x==rescue::westPad);
+    assert(rescue::nearest(rescue::width/2+1).x==rescue::home);
+    assert(rescue::stations[0].exitDir==-1&&rescue::stations[1].exitDir==1);
+    for(auto station:rescue::stations){
+        g=Game{};
+        g.landed=false;
+        g.x=station.x-station.exitDir*150;
+        g.y=260;
+        g.aboard=1;
+        int toward=station.exitDir>0?'D':'A';
+        fly(toward,40);
+        assert(g.x==station.approach());
+        fly('W',45);
+        fly(toward,41);
+        fly(0,48);
+        fly('S',30);
+        assert(g.unloading()&&g.landed);
+        fly(0,35);
+        assert(g.saved==0&&g.runners[0]>0);
+        assert((g.runners[0]-g.x)*station.exitDir>0);
+        assert((station.door()-g.runners[0])*station.exitDir>0);
+        fly(0,95);
+        assert(g.saved==1&&!g.unloading());
+        fly('W',30);
+        assert(!g.landed&&g.y<rescue::roof);
+    }
+
+    // Rescue everyone and deliver in four trips, leaving two ferry
     // passengers waiting on the lower deck after the first trip.
     g=Game{};
     auto lift=[&](int i,double x){
@@ -297,8 +338,8 @@ inline void testRescue(){
         fly(0,72);
         assert(g.rescued[i]);
     };
-    auto deliver=[&](){
-        g.x=rescue::home;
+    auto deliver=[&](int station){
+        g.x=rescue::stations[station].x;
         g.y=rescue::roof-2;
         fly('S',1);
         assert(g.unloading());
@@ -309,13 +350,16 @@ inline void testRescue(){
     for(int i=Game::ferry;i<Game::ferry+6;++i)lift(i,g.targetX(i));
     assert(g.aboard==6&&g.sink()>12&&g.sink()<15);
     shot("ferry");
-    deliver();
+    deliver(1);
     assert(g.saved==6&&g.waiting(Game::ferry,int(g.sites.size()))==2);
     for(int i=Game::ferry+6;i<int(g.sites.size());++i)lift(i,g.targetX(i));
     for(int i=0;i<4;++i)lift(i,g.targetX(i));
-    deliver();
+    deliver(0);
     assert(g.saved==12&&g.sink()>0&&g.sink()<36);
-    for(int i=4;i<Game::raft;++i)lift(i,g.targetX(i));
+    for(int i=4;i<10;++i)lift(i,g.targetX(i));
+    deliver(1);
+    assert(g.saved==18);
+    for(int i=10;i<Game::raft;++i)lift(i,g.targetX(i));
     for(int i=Game::raft;i<Game::ferry;++i){
         // Intercept at a turning point where the boat slows down.
         double frequency=i<Game::trawler?.24:.32;
@@ -326,7 +370,293 @@ inline void testRescue(){
         future.time=turn;
         lift(i,future.targetX(i));
     }
-    deliver();
-    assert(g.saved==18&&g.sink()==0&&g.ferrySeen<0&&g.sites==Game::initial);
-    assert(g.waiting(0,int(g.sites.size()))==18);
+    deliver(0);
+    assert(g.saved==24&&g.sink()==0&&g.ferrySeen<0&&g.sites==Game::initial);
+    assert(g.waiting(0,int(g.sites.size()))==24);
+    using rescue::Stage;
+    using rescue::Mode;
+    using rescue::Impact;
+    ui.press(Escape,0);
+    ui.press('M',0);
+    assert(g.stage==Stage::Select);
+    ui.press('S',0);
+    assert(g.mode==Mode::Arcade);
+    ui.press('1',0);
+    assert(g.mode==Mode::Free);
+    ui.press('2',0);
+    ui.press(Enter,0);
+    assert(g.mode==Mode::Arcade&&g.saved==0&&g.landed);
+    fly('W',30);
+    fly('A',84);
+    fly(0,60);
+    fly('S',90);
+    assert(g.impact==Impact::Water&&g.stage==Stage::Crash);
+    shot("water");
+    fly('W',120);
+    assert(g.stage==Stage::Over&&!g.active());
+    shot("over");
+    ui.press(Enter,0);
+    assert(g.active()&&g.mode==Mode::Arcade&&g.landed&&g.time==0);
+    fly('W',30);
+    fly('S',45);
+    assert(g.impact==Impact::Landing);
+    fly(0,120);
+    ui.press('M',0);
+    assert(g.stage==Stage::Select&&g.mode==Mode::Arcade);
+    ui.press(Escape,0);
+    assert(ui.page==Lake);
+    ui.page=Rescue;
+
+    auto approach=[&](double x,double y){
+        g.start(Mode::Arcade);
+        g.landed=false;
+        g.x=x;
+        g.y=y;
+    };
+    for(auto station:rescue::stations){
+        approach(station.x,209);
+        g.aboard=1;
+        fly('S',6);
+        fly(0,18);
+        assert(g.landed&&g.unloading());
+        fly(0,120);
+        assert(g.saved==1);
+        fly('W',20);
+        assert(!g.landed&&g.active());
+        approach(station.approach()-station.exitDir*12,254);
+        fly(station.exitDir<0?'A':'D',32);
+        assert(g.impact==Impact::Wall);
+        approach(station.x,213);
+        g.vx=95;
+        g.vy=65;
+        fly(0,3);
+        assert(g.impact==Impact::Landing);
+    }
+    for(int v:{Game::raft,Game::trawler,Game::ferry}){
+        g.start(Mode::Arcade);
+        auto boat=g.deck(v);
+        approach(boat.x,boat.y-8);
+        fly('S',12);
+        assert(g.impact==Impact::Vessel);
+    }
+    approach(Game::wreck,293);
+    fly('S',12);
+    assert(g.impact==Impact::Vessel);
+    approach(900,120);
+    g.saved=5;
+    g.aboard=3;
+    fly('S',24);
+    assert(g.impact==Impact::Bridge&&g.saved==5&&g.aboard==0);
+    shot("bridge-crash");
+    fly(0,120);
+    assert(g.stage==Stage::Over&&g.saved==5);
+    approach(900,227);
+    fly('W',15);
+    assert(g.impact==Impact::Bridge);
+    // An arcade pickup below the bridge must remain possible.
+    approach(630,225);
+    fly(' ',90);
+    assert(g.hook==11&&g.impact==Impact::None);
+    fly(0,75);
+    assert(g.aboard==1);
+    // A fully submerged ferry has no residual collision surface.
+    approach(g.deck(Game::ferry).x,284);
+    g.ferrySeen=0;
+    g.time=65;
+    fly(0,1);
+    assert(g.impact==Impact::None);
+    g.start(Mode::Free);
+    g.landed=false;
+    g.x=900;
+    fly('S',90);
+    assert(g.impact==Impact::None&&g.active());
+    // Force both species from both edges. Even the tips of the nearest
+    // wings must be outside the viewport when the formation is created.
+    for(int dir:{-1,1})for(bool geese:{false,true}){
+        rescue::Flock flock;
+        flock.spawn(2000,dir,geese);
+        assert(flock.count==(geese?5:1));
+        lake::Frame empty;
+        auto untouched=empty.pixels;
+        rescue::drawBirds(empty,flock,2000);
+        assert(empty.pixels==untouched);
+        for(int i=0;i<flock.count;++i){
+            double x=flock.position(i).x-2000;
+            assert(dir>0?x+flock.span()<0:x-flock.span()>=lake::W);
+        }
+        bool entered=false;
+        for(int tick=0;tick<7000&&flock.count;++tick){
+            auto before=flock;
+            flock.advance(.02);
+            for(int i=0;i<before.count;++i){
+                double x=before.position(i).x-2000;
+                if(x+before.span()>=0&&x-before.span()<lake::W){
+                    assert(flock.count==before.count);
+                    entered=true;
+                }
+            }
+        }
+        assert(entered&&!flock.count);
+        assert(dir>0?flock.lead>rescue::width:flock.lead<0);
+    }
+    for(int pos:{90,4500,rescue::home})for(int dir:{-1,1}){
+        approach(pos,102);
+        g.birds.cooldown=0;
+        g.vx=dir*rescue::fast;
+        g.boost=true;
+        g.key(dir>0?'D':'A',true);
+        g.advance(.1);
+        assert(g.birds.flocks[0].count);
+        for(int i=0;i<g.birds.flocks[0].count;++i){
+            double x=g.birds.flocks[0].position(i).x-g.camera();
+            assert(x+g.birds.flocks[0].span()<0||x-g.birds.flocks[0].span()>=lake::W);
+        }
+    }
+    // Pass the same formation, leave it well behind, then turn and catch it.
+    for(int dir:{-1,1}){
+        g.start(Mode::Free);
+        g.landed=false;
+        g.x=4200;
+        g.boost=true;
+        auto& flock=g.birds.flocks[0];
+        flock.spawn(g.camera(),dir,true);
+        double start=flock.lead;
+        g.y=flock.altitude+10;
+        fly(dir>0?'A':'D',210);
+        assert(flock.count==5&&flock.scatter>0);
+        assert(dir*(flock.lead-g.x)>600);
+        fly(dir>0?'D':'A',230);
+        assert(flock.count==5&&std::abs(flock.lead-g.x)<180);
+        assert(std::abs(flock.lead-start-dir*62*g.time)<.01);
+        assert(g.birds.flocks[1].count>0);
+    }
+    for(auto mode:{Mode::Free,Mode::Arcade}){
+        g.start(mode);
+        g.x=4500;
+        g.landed=false;
+        g.birds.flocks[0].spawn(g.camera(),1,true);
+        g.y=g.birds.flocks[0].altitude+10;
+        fly(0,240);
+        shot(mode==Mode::Free?"flock-free":"flock-arcade");
+        auto before=g.birds.flocks[0].position(0);
+        g.pause();
+        fly(0,60);
+        assert(g.birds.flocks[0].position(0).x==before.x&&g.birds.flocks[0].position(0).y==before.y);
+        ui.press(Enter,0);
+        fly(0,135);
+        if(mode==Mode::Arcade){
+            assert(g.impact==Impact::Bird&&g.birdHits.size()==1);
+            auto& flock=g.birds.flocks[0];
+            assert(flock.struck==1);
+            auto survivor=flock.position(1);
+            fly(0,15);
+            assert(flock.position(1).x>survivor.x);
+            assert(flock.struck==1);
+            shot("feathers");
+            fly(0,120);
+            shot("bird-strike");
+        }else assert(g.birds.flocks[0].scatter>0&&g.impact==Impact::None);
+    }
+    approach(4500,110);
+    g.birds.flocks[0].spawn(g.camera(),-1,false);
+    g.length=90;
+    g.lower=true;
+    g.birds.flocks[0].altitude=187;
+    fly(0,360);
+    assert(g.impact==Impact::None);
+
+    // The initial pad is safe. A wreck pair shares the second slot.
+    g.start(Mode::Arcade);
+    g.birds.cooldown=1000;
+    fly(0,120);
+    assert(g.survival[0].remaining<0);
+    fly('W',30);
+    assert(g.survival[0].remaining>59&&g.survival[0].remaining<60);
+    g.x=Game::wreck;
+    fly(0,60);
+    assert(g.ticking(1)&&g.ticking(2)&&!g.ticking(Game::raft));
+    g.x=6260;
+    fly(0,60);
+    assert(!g.ticking(3)&&g.survival[0].remaining<58);
+    g.pause();
+    double beforePause=g.survival[0].remaining;
+    fly(0,60);
+    assert(g.survival[0].remaining==beforePause);
+    ui.press(Enter,0);
+    g.x=Game::wreck;
+    fly(0,3000);
+    shot("urgent");
+    fly(0,390);
+    g.idle=0;
+    fly(0,72);
+    assert(g.lost==1&&g.resolved(0)&&!g.rescued[0]&&!g.ticking(3));
+    fly(0,90);
+    assert(g.lost==3&&g.stage==Stage::Over&&g.impact==Impact::None);
+    shot("lost");
+    ui.press(Enter,0);
+    assert(g.lost==0&&g.stage==Stage::Play&&!g.resolved(0));
+
+    // Grab, spill and resurface with the original time budget.
+    approach(Game::initial[0],230);
+    fly(' ',72);
+    assert(g.hook==0);
+    double held=g.survival[0].remaining;
+    fly(' ',60);
+    assert(g.survival[0].remaining==held);
+    g.throwRider(120);
+    fly(0,45);
+    assert(g.survival[0].remaining==held);
+    fly(0,90);
+    assert(g.survival[0].remaining<held&&g.survival[0].remaining>held-2);
+    g.survival[0].remaining=.1;
+    fly(0,20);
+    assert(g.lost==1);
+    shot("bubbles");
+    g.x=g.targetX(0);
+    fly(' ',90);
+    assert(g.hook==-1);
+    approach(6600,110);
+    fly(0,60);
+    assert(g.survival[Game::raft].remaining>119);
+    g.x=1200;
+    fly(0,60);
+    assert(g.survival[Game::trawler].remaining>89);
+    g.landed=true;
+    g.x=rescue::home;
+    g.aboard=2;
+    fly(0,60);
+    assert(g.unloading()&&g.survival[Game::trawler].remaining<89);
+
+    // The ferry sinks offscreen. A full load can make the round trip
+    // from the ferry to Seattle before the remaining swimmers expire.
+    approach(3970,100);
+    g.birds.cooldown=1000;
+    fly(0,44*60);
+    assert(!g.awash()&&!g.ticking(Game::ferry));
+    g.aboard=rescue::capacity;
+    for(int i=0;i<g.aboard;++i)g.rescued[Game::ferry+i]=true;
+    g.boost=true;
+    fly('D',785);
+    fly(0,60);
+    assert(g.awash()&&g.ticking(23)&&g.survival[23].remaining<48);
+    fly('S',63);
+    fly(0,270);
+    assert(g.landed&&g.saved==6);
+    fly('W',62);
+    fly('A',785);
+    fly(0,60);
+    assert(std::abs(g.x-3970)<10&&g.survival[23].remaining>24&&g.lost==0);
+    g.rescued.fill(true);
+    g.rescued[23]=false;
+    g.survival[23].remaining=.05;
+    fly(0,10);
+    assert(g.lost==1&&!g.resolved(23)&&!g.resolved(0)&&g.saved==6);
+    g.start(Mode::Free);
+    g.landed=false;
+    g.x=Game::wreck;
+    g.y=100;
+    fly(0,2400);
+    g.idle=0;
+    fly(0,2400);
+    assert(g.lost==0&&g.survival[1].remaining<0);
 }

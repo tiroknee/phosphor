@@ -26,13 +26,25 @@ To reset preferences, choose **System → Restore Defaults**, press **Enter** to
 
 At the clock press **Space**, type **RESCUE**, then press **Enter**. For a windowed desktop session, run `make build/phosphor` followed by `./build/phosphor --window --no-gpio --rescue`.
 
+Choose **1 Free Play** or **2 Arcade** with the number keys or **W/S**, then press **Enter**. Free Play lets you practice without crashes or countdowns. In Arcade, one crash or three lost survivors ends your shift. Only people who reach a hospital count as saved.
+
+After liftoff, Arcade starts countdowns for up to two visible emergencies at a time. Each group counts as one. Others wait until visible with a free slot. Swimmers have **60 seconds**, raft occupants **120 seconds** and the burning boat crew **90 seconds**. Ferry passengers get **60 seconds** once the deck goes underwater.
+
+The HUD shows the shortest running timer per group. Survivors wave faster at 30 seconds and a warning flashes above them in the last 10. Timers keep running offscreen and during unloading. Catching someone stops their countdown. If thrown, they resume with the remaining time when they resurface.
+
+In Arcade, keep the helicopter clear of the water, rescue vessels, bridge truss and roadway. You can fly beneath the span. The distant piers, buildings and cargo ship are scenery. The basket can safely enter the water. To land, retract the basket, center over **H**, stop moving sideways and tap **S**. If you see **SLOW DOWN**, release the controls before touchdown. A hard landing or striking the hospital ends the shift.
+
+Watch for bright gulls flying low and V formations of geese higher up. They always enter from offscreen and keep crossing the map even when you fly out of sight. In **Arcade**, change altitude to avoid a bird strike. Only the helicopter is vulnerable. In **Free Play**, birds scatter and regroup, so you can turn around and follow them.
+
 Lift off with **W**. Fly west with **A**, east with **D**, and descend with **S**. Hold either **Shift** key while flying horizontally for extra speed and a steeper forward lean. Release the movement keys to coast into a hover. Hold **Space** to lower the basket near a waving swimmer. Release it to reel them in. Sudden changes in speed swing the basket.
 
 With someone on the line, fly at normal speed in one direction for a second before holding **Shift**. The **STEADY** prompt means you can boost in that direction. Boosting too soon or reversing abruptly, even at normal speed, can fling the rider off. Coast to a hover before turning. Watch for the splash and give them a second to resurface at their new spot. You can pick them up again without penalty. Once the **ABOARD** count rises, both boosting and reversing are safe.
 
-Carry up to six people. Fly east above the rooftop, slow down over **H** and descend with **S** to unload. Passengers run to the rooftop shelter one at a time. Each counts as saved when they reach the door. Takeoff unlocks when everyone is safe. Deliver all 18 people to start another round. Free play has no crash or casualty penalties.
+The twelve-screen route compresses the trip from Seattle past Discovery Park, across Puget Sound to Eagle Harbor, then north along Bainbridge Island through Agate Pass to Suquamish. Watch for orcas offshore and the burning fishing boat near the bridge.
 
-Fly west from base to find four solo swimmers and four group rescues. Look for waving arms and watch the prompts below the water.
+Carry up to six people. Deliver them to one of the two hospitals, **Seattle** in the east or **Suquamish** in the west. Eagle Harbor is a scenic stop with no helipad. The display points toward the nearest station. Fly above the rooftop, slow down over **H** and descend with **S** to unload. Passengers run to the rooftop shelter one at a time. Each counts as saved when they reach the door. Takeoff unlocks when everyone is safe. A new round starts once all 24 people are accounted for and everyone aboard has reached shelter. Free play has no crash or casualty penalties.
+
+Fly west from Seattle to find ten solo swimmers and four group rescues. Look for waving arms and watch the prompts below the water.
 
 | Rescue | People | Approach |
 | --- | ---: | --- |
@@ -41,7 +53,7 @@ Fly west from base to find four solo swimmers and four group rescues. Look for w
 | Burning fishing boat | 2 | The fire is visual only. Match the basket to the boat’s speed or hover near a turning point. |
 | Sinking ferry | 8 | The ferry sinks over 60 seconds of play from first sight, even offscreen. At 45 seconds the deck goes underwater. Remaining passengers float where they were and can still be rescued. |
 
-**Esc** pauses, **Enter** resumes and a second **Esc** returns to the clock. Losing window focus or leaving the controls idle for a minute also pauses play.
+**Esc** pauses. Losing window focus or leaving the controls idle for a minute also pauses play. Press **Enter** to resume a paused flight or retry after a shift ends. From either screen, **M** ends the current shift and opens mode selection. **Esc** returns to the clock.
 
 ## Living landscapes
 
