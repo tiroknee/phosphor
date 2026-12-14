@@ -137,8 +137,7 @@ struct BirdTraffic {
             if(x-cam<205)direction=-1;
             if(x-cam>lake::W-205)direction=1;
             flock.spawn(cam,direction,(seed&2)!=0,seed);
-            int reduction=level<3?0:3+std::clamp(level-4,0,4);
-            cooldown=16-reduction+int((seed>>8)%10);
+            cooldown=(level>=9?9:level>=3?13:16)+int((seed>>8)%10);
             return;
         }
     }
@@ -224,7 +223,20 @@ struct Game {
     static constexpr int perfectBonus=1000;
     int levelSaved()const{return saved-savedBefore;}
     bool perfect()const{return levelSaved()==int(initial.size());}
-    int incidentLimit()const{return level>=4?3:2;}
+    int incidentLimit()const{return level>=7?3:2;}
+    bool nightLevel()const{return mode==Mode::Arcade&&level%6==5;}
+    // Round the accumulated bonus once per level, even across split loads.
+    int nightBase=0;
+    int award(int points){
+        int total=points;
+        if(nightLevel()){
+            int previous=(nightBase+2)/4;
+            nightBase+=points;
+            total+=(nightBase+2)/4-previous;
+        }
+        score+=total;
+        return total;
+    }
     static constexpr int lossLimit=3;
     bool resolved(int i)const{return rescued[i]||survival[i].lostAt>=0;}
     double roundStart=0,ferrySeen=-1,trawlerSeen=-1;
@@ -352,7 +364,7 @@ struct Game {
             if(groupBonus)lastAward+=250;
             break;
         }
-        score+=lastAward;
+        lastAward=award(lastAward);
         awardAt=time;
     }
     void unload(double dt){
@@ -375,7 +387,7 @@ struct Game {
         for(int i=0;i<int(sites.size());++i)if(!resolved(i))return;
         if(mode==Mode::Arcade){
             if(stage!=Stage::Play)return;
-            if(perfect())score+=perfectBonus;
+            if(perfect())award(perfectBonus);
             stage=Stage::Complete;
             return;
         }
@@ -394,6 +406,7 @@ struct Game {
         double lean=.04*vx/cruise+std::copysign(.14*std::max(0.,speed-cruise)/(fast-cruise),vx);
         return std::clamp(lean+.065*(int(d)-int(a)-vx/(boost?fast:cruise)),-.21,.21);
     }
+    int skyPreview=0;
     Mode mode=Mode::Free;
     Stage stage=Stage::Play;
     Impact impact=Impact::None;
@@ -422,8 +435,8 @@ struct Game {
         ferryX=centers[middle];
         centers[middle]=0;
         // Later levels add simultaneous calls beside the sinking ferry.
-        if(level>=5)centers[middle-1]=ferryX-200;
-        if(level>=6)centers[middle+1]=ferryX+200;
+        if(level>=8)centers[middle-1]=ferryX-200;
+        if(level>=13)centers[middle+1]=ferryX+200;
         auto vesselSite=[&](){
             std::vector<int> choices;
             for(int i=2;i<int(centers.size());++i)
@@ -757,19 +770,40 @@ inline void waterfront(lake::Frame& west,lake::Frame& east){
     }
 }
 
-// Cache the continuous shoreline. The horizon moves one pixel per three flown.
-inline std::vector<lake::Color> panorama(){
+// One cycle per six Arcade levels. Free Play keeps the original dusk sky.
+struct Lighting {
+    const char* name;
+    double hour,lights;
+    lake::Color tint;
+    double strength;
+};
+inline constexpr Lighting skies[]={
+    {"DAYLIGHT",15,0,0x258eb8,.28},
+    {"LATE AFTERNOON",16.7,0,0xdd9d55,.16},
+    {"SUNSET",17.5,0,0xe65436,.23},
+    {"TWILIGHT",18.95,.6,0x593d98,.28},
+    {"NIGHT",23,1,0x123277,.32},
+    {"SUNRISE",6.4,.25,0xf48075,.25},
+    {"DUSK",18+37./60,0,0,0}
+};
+inline int skyIndex(const Game& g){
+    if(g.skyPreview)return g.skyPreview-1;
+    return g.mode==Mode::Arcade?(g.level-1)%6:6;
+}
+
+inline std::vector<lake::Color> panorama(const Lighting& sky){
     lake::Frame east,west;
     east.moving=true;
-    east.landscape(18+37./60,0,lake::Seattle,.12);
+    east.landscape(sky.hour,0,lake::Seattle,sky.lights>.5?2.35:.12);
+    double stars=sky.strength==0?1:sky.lights;
     lake::Frame::wheel([&](int x,int y,int w,int h,double a,lake::Color c){
         east.box(x,y,w,h,a,c);
     },0,0x669d90,0xffd38d);
     for(int y=0;y<268;++y){
-        int sky=std::min(208,y);
-        west.box(0,y,640,1,1,east.pixels[sky*640+10]);
+        int row=std::min(208,y);
+        west.box(0,y,640,1,1,east.pixels[row*640+10]);
     }
-    for(int i=1;i<96;++i)west.box(i*277%640,i*71%160,1,1,.5,mint);
+    for(int i=1;i<96;++i)west.box(i*277%640,i*71%160,1,1,.5*stars,mint);
     for(int x=0;x<640;x+=2){
         int h=58+17*sin(x*.024)+8*sin(x*.083)+3*sin(x*.47);
         double town=lake::smooth((x-530)/110.);
@@ -799,7 +833,22 @@ inline std::vector<lake::Color> panorama(){
         auto row=panel->pixels.begin()+640*y;
         result.insert(result.end(),row,row+640);
     }
-    return coast::extend(result);
+    auto pixels=coast::extend(result,stars);
+    // Grade the distant terrain once, leaving lamps, stars and bright
+    // reflections intact. Foreground rescue targets keep their own palette.
+    if(sky.strength)for(int y=0;y<lake::H;++y){
+        double horizon=lake::smooth(y/220.);
+        double wash=sky.strength*(y>=coast::shore?.32:.65+.35*horizon);
+        for(int x=0;x<coast::stride;++x){
+            auto& pixel=pixels[y*coast::stride+x];
+            int peak=std::max({pixel>>16,(pixel>>8)&255,pixel&255});
+            if(peak>180)continue;
+            double shade=1-lake::smooth((peak-105)/75.);
+            pixel=lake::mix(pixel,0x010718,sky.lights*.51*shade);
+            pixel=lake::mix(pixel,sky.tint,wash*shade);
+        }
+    }
+    return pixels;
 }
 
 // The same bright head and life vest identify a survivor from water to shelter.
@@ -807,23 +856,24 @@ inline std::vector<lake::Color> panorama(){
 struct Survivor {
     lake::Frame& f;
     int x,y;
+    double opacity=1;
     void limb(int ax,int ay,int bx,int by,lake::Color color)const{
         int n=std::max({1,std::abs(bx-ax),std::abs(by-ay)});
         for(int i=0;i<=n;++i)
-            f.box(x+ax+(bx-ax)*i/n,y+ay+(by-ay)*i/n,1,1,1,color);
+            f.box(x+ax+(bx-ax)*i/n,y+ay+(by-ay)*i/n,1,1,opacity,color);
     }
     void body()const{
-        f.box(x-2,y-1,5,8,.95,black);
-        f.box(x-1,y,3,2,1,white);
-        f.box(x,y+2,1,1,1,mint);
-        f.box(x-2,y+3,5,3,1,amber);
-        f.box(x,y+3,1,3,1,black);
-        f.box(x-1,y+6,3,1,1,mint);
+        f.box(x-2,y-1,5,8,.95*opacity,black);
+        f.box(x-1,y,3,2,opacity,white);
+        f.box(x,y+2,1,1,opacity,mint);
+        f.box(x-2,y+3,5,3,opacity,amber);
+        f.box(x,y+3,1,3,opacity,black);
+        f.box(x-1,y+6,3,1,opacity,mint);
     }
     void arm(int side,int elbowX,int elbowY,int handX,int handY)const{
         limb(side*2,3,elbowX,elbowY,mint);
         limb(elbowX,elbowY,handX,handY,white);
-        f.box(x+handX,y+handY,2,1,1,white);
+        f.box(x+handX,y+handY,2,1,opacity,white);
     }
 };
 
@@ -878,7 +928,29 @@ inline void splash(lake::Frame& f,int x,double age){
     if(age<.35)f.box(x-9,water-1,19,3,1-age/.35,white);
 }
 
+// Use the same cone for the visible beam and for spotting people.
+struct Beam {
+    int source,top,floor;
+    double slope;
+    Beam(const Game& g,int cam):source(int(round(g.x))-cam),top(int(round(g.y))+2),
+        floor(water),slope(std::clamp(std::tan(g.angle),-.45,.45)){
+        auto base=nearest(g.x);
+        if((g.x-base.approach())*base.exitDir>0)floor=roof;
+        if(g.landed||g.stage!=Stage::Play)floor=top;
+    }
+    int center(int d)const{return source+int(round(slope*d));}
+    int radius(int d)const{return 3+d/5;}
+    double reveal(int x,int y)const{
+        if(y>floor||y<=top)return 0;
+        int d=y-top;
+        return lake::smooth((radius(d)+3-std::abs(x-center(d)))/8.);
+    }
+};
+
 inline void swimmers(lake::Frame& f,const Game& g,int cam){
+    const Beam beam(g,cam);
+    double dark=lake::smooth(skies[skyIndex(g)].lights*1.25);
+
     for(int i=0;i<int(g.rescued.size());++i){
         if(g.rescued[i])continue;
         const auto& timer=g.survival[i];
@@ -906,6 +978,8 @@ inline void swimmers(lake::Frame& f,const Game& g,int cam){
         bool onDeck=g.vessel(i)>=0;
         if(onDeck&&caught)continue;
         int surface=onDeck?int(round(g.surface(i))):water+int(round(1.3*sin(t*4)));
+        // Fade the entire signal, including ripples and urgency flashes.
+        double visibility=caught||!dark?1:1-.97*dark*(1-beam.reveal(sx,std::min(surface,water)));
         if(!caught){
             double dx=g.basketX()-g.targetX(i);
             bool reach=g.hook<0&&g.length>0&&std::abs(dx)<21&&g.basketY()>surface-36;
@@ -913,13 +987,13 @@ inline void swimmers(lake::Frame& f,const Game& g,int cam){
             int bob=int(round(sin(t*6)));
             double back=sinceSplash-Toss::submerged;
             if(back<.4)bob-=int(round(5*sin(back*7.854)));
-            Survivor p{f,sx,onDeck?surface-11:surface-8+bob};
+            Survivor p{f,sx,onDeck?surface-11:surface-8+bob,visibility};
             if(onDeck)for(int leg:{-1,1})p.limb(leg,7,leg*2,10,mint);
             p.body();
             bool urgent=g.ticking(i)&&timer.remaining<=30;
             if(urgent&&timer.remaining<=10&&int(g.time*5)%2){
-                f.box(sx-1,p.y-10,3,5,1,amber);
-                f.box(sx-1,p.y-4,3,2,1,amber);
+                f.box(sx-1,p.y-10,3,5,visibility,amber);
+                f.box(sx-1,p.y-4,3,2,visibility,amber);
             }
             if(reach){
                 // Both hands go up before contact, tilted toward the cable.
@@ -933,7 +1007,7 @@ inline void swimmers(lake::Frame& f,const Game& g,int cam){
             }else if(back<1.35){
                 int fist=int(round(2*sin(back*21)));
                 p.arm(side,side*4,3,side*4,-1+fist);
-                f.box(sx+side*4-1,p.y-2+fist,3,3,1,white);
+                f.box(sx+side*4-1,p.y-2+fist,3,3,visibility,white);
                 p.arm(-side,-side*3,5,-side*2,6);
             }else{
                 int wave=int(round(2*sin(t*10)));
@@ -945,7 +1019,7 @@ inline void swimmers(lake::Frame& f,const Game& g,int cam){
         for(int side:{-1,1}){
             for(int j=0;j<3;++j){
                 double ripple=fmod(t*1.7+j,3.);
-                f.box(sx+side*(5+ripple*5)-2,surface+1+j%2,5,1,.8-ripple*.25,mint);
+                f.box(sx+side*(5+ripple*5)-2,surface+1+j%2,5,1,(.8-ripple*.25)*visibility,mint);
             }
             if(caught){
                 double u=age/.55;
@@ -953,7 +1027,7 @@ inline void swimmers(lake::Frame& f,const Game& g,int cam){
                 f.box(sx+side*(4+u*22),surface-14*u*(1-u),2,1,1-u,mint);
             }
         }
-        f.box(sx-4,surface,9,1,caught?1-age/.55:1,white);
+        f.box(sx-4,surface,9,1,caught?1-age/.55:visibility,white);
     }
 }
 
@@ -996,7 +1070,17 @@ inline void runner(lake::Frame& f,int x,double distance){
 
 // Emit smoke from the engine amidships. Older puffs stay behind as the
 // fishing boat changes course, while the flames stay on the deck.
-inline void distressFlare(lake::Frame& f,const Game::Flare& flare,double time,int cam){
+inline void glow(lake::Frame& f,int x,int y,int radius,lake::Color color,double intensity){
+    for(int j=-radius;j<=radius;++j){
+        int half=int(sqrt(radius*radius-j*j));
+        for(int i=-half;i<=half;++i){
+            double falloff=1.-double(i*i+j*j)/(radius*radius);
+            f.box(x+i,y+j,1,1,intensity*falloff*falloff,color);
+        }
+    }
+}
+
+inline void distressFlare(lake::Frame& f,const Game::Flare& flare,double time,int cam,double light){
     double age=time-flare.start;
     if(age<0||age>=3.6)return;
     auto height=[](double t){
@@ -1015,6 +1099,7 @@ inline void distressFlare(lake::Frame& f,const Game::Flare& flare,double time,in
         double u=fmod(age*1.9+i*.37,1.);
         f.box(x+sin(i*11)*u*13,y+u*u*24,1,2,fade*(1-u),amber);
     }
+    if(light>0)glow(f,int(x),int(y),21,0xff5020,fade*.52*light);
     for(int r=8;r>1;r-=2)f.box(x-r,y-r,r*2+1,r*2+1,fade*.12,0xff4824);
     f.box(x-4,y-1,9,3,fade,0xff562b);
     f.box(x-1,y-4,3,9,fade,amber);
@@ -1186,13 +1271,16 @@ inline void completeShift(lake::Frame& f,const Game& g){
     panel(f);
     f.text("SHIFT COMPLETE",320,66,4,1,true);
     f.text("LEVEL "+std::to_string(g.level)+"    SAVED "+std::to_string(g.levelSaved())+"/24",320,118,2,1,true);
-    f.text(g.perfect()?"PERFECT RESCUE   "+std::to_string(Game::perfectBonus)+" BONUS":
+    f.text(g.perfect()?"PERFECT RESCUE   "+std::to_string(g.nightLevel()?Game::perfectBonus*5/4:Game::perfectBonus)+" BONUS":
            std::to_string(int(Game::initial.size())-g.levelSaved())+" LOST THIS LEVEL",320,143,2,1,true,amber);
     f.text("SCORE "+std::to_string(g.score),320,169,3,1,true);
     if(g.lost)f.text("1 LOSS FORGIVEN    LOST "+std::to_string(g.lost-1)+"/3",320,198,1,1,true,amber);
-    const char* challenge=g.level==1?"NEW RESCUE LOCATIONS":g.level==2?"MORE BIRD TRAFFIC":
-        g.level==3?"THREE ACTIVE EMERGENCIES":g.level<6?"SWIMMERS NEAR THE FERRY":"BUSY SKIES AND FERRY RESCUES";
-    f.text("NEXT   LEVEL "+std::to_string(g.level+1)+"   "+challenge,320,218,1,1,true);
+    int next=g.level+1;
+    const char* challenge=next==2?"NEW RESCUE LOCATIONS":next==3||next==9?"MORE BIRD TRAFFIC":
+        next==7?"THREE ACTIVE EMERGENCIES":next==8?"SWIMMER NEAR THE FERRY":
+        next==13?"SWIMMERS FLANK THE FERRY":next%6==5?"25% NIGHT BONUS":"";
+    f.text("LEVEL "+std::to_string(next)+"   "+skies[g.level%6].name+
+           (*challenge?std::string("   ")+challenge:""),320,218,1,1,true);
     f.text("ENTER CONTINUE    ESC FINISH RUN",320,254,1,1,true);
 }
 
@@ -1303,14 +1391,43 @@ inline void drawBirds(lake::Frame& f,const Flock& flock,int cam){
     }
 }
 
+inline void searchlight(lake::Frame& f,const Game& g,int cam,double light){
+    const Beam beam(g,cam);
+    int drop=beam.floor-beam.top;
+    if(drop<=0)return;
+    for(int d=0;d<drop;++d){
+        int center=beam.center(d),r=beam.radius(d);
+        double a=light*(.21-.10*d/drop);
+        for(int band=1;band<=4;++band){
+            int half=r*band/4;
+            f.box(center-half,beam.top+d,2*half+1,1,a*.43,0xccfff3);
+        }
+    }
+    int center=beam.center(drop),r=beam.radius(drop);
+    for(int j=-5;j<=5;++j){
+        int half=int(r*sqrt(1-j*j/30.));
+        int shimmer=beam.floor==water?int(3*sin(g.time*6+j*3)):0;
+        f.box(center-half+shimmer,beam.floor+j,2*half+1,1,light*(.4-.045*std::abs(j)),mint);
+    }
+}
+
 inline void draw(lake::Frame& f,const Game& g,const HighScores& scores){
-    static const auto background=panorama();
+    // Keep only the current panorama resident on the Pi.
+    static int cached=-1;
+    static std::vector<lake::Color> background;
+    int index=skyIndex(g);
+    const auto& sky=skies[index];
+    double light=sky.lights;
+    if(cached!=index){
+        background=panorama(sky);
+        cached=index;
+    }
     int cam=g.camera();
     for(int y=0;y<360;++y)
         std::copy_n(background.begin()+coast::stride*y+cam/3,640,f.pixels.begin()+640*y);
     coast::activity(f,cam/3,g.time);
     vessels(f,g,cam);
-    for(const auto& flare:g.flares)distressFlare(f,flare,g.time,cam);
+    for(const auto& flare:g.flares)distressFlare(f,flare,g.time,cam,light);
     // Foreground buoys give a reading of speed even over open water.
     for(int i=170;i<width;i+=390){
         int y=332+int(2*sin(g.time*3+i));
@@ -1326,6 +1443,13 @@ inline void draw(lake::Frame& f,const Game& g,const HighScores& scores){
         f.box(wall,roof,200,4,1,teal);
         f.box(pad-56,roof,112,2,1,white);
         for(int dx:{-57,55})f.box(pad+dx,roof-4,3,4,1,amber);
+        if(light>0){
+            for(int dx:{-56,-28,0,28,56}){
+                glow(f,pad+dx,roof-2,12,mint,.52*light);
+                f.box(pad+dx-2,roof-3,5,3,1,white);
+            }
+            glow(f,pad,roof+19,22,mint,.28*light);
+        }
         f.text("H",pad,roof+10,3,1,true);
         f.text(station.name,pad,roof+35,1,1,true);
         for(int j=0;j<4;++j)for(int i=0;i<13;++i)
@@ -1343,6 +1467,7 @@ inline void draw(lake::Frame& f,const Game& g,const HighScores& scores){
     if(g.stage==Stage::Complete){completeShift(f,g);return;}
     if(g.showScores){leaderboard(f,g,scores);return;}
     if(g.stage==Stage::Select){selectMode(f,g.mode);return;}
+    if(light>0&&!g.landed&&g.stage==Stage::Play)searchlight(f,g,cam,light);
     for(const auto& flock:g.birds.flocks)drawBirds(f,flock,cam);
     if(g.stage==Stage::Crash||g.stage==Stage::Over){
         swimmers(f,g,cam);
@@ -1423,6 +1548,17 @@ inline void draw(lake::Frame& f,const Game& g,const HighScores& scores){
     // Spin the enclosed tail fan.
     for(int i=-3;i<=3;++i)aircraft(49+int(round(i*cos(g.time*24))),
                                   12+int(round(i*sin(g.time*24))),1,1,white);
+    if(light>0){
+        int side=g.left?1:-1;
+        auto beacon=[&](int offset,int height,lake::Color color){
+            int x=cx+side*offset,y=cy+height+int(round(side*offset*pitch));
+            glow(f,x,y,9,color,.7*light);
+            f.box(x-1,y-1,3,3,1,color);
+        };
+        if(fmod(g.time,1.2)<.28)beacon(39,-21,0xff4638);
+        if(fmod(g.time+.6,1.2)<.28)beacon(-18,-5,0x52ff96);
+        if(!g.landed)beacon(0,1,white);
+    }
     double boarding=g.time-g.boardedAt;
     if(g.unloading()||(g.hook>=0&&g.length<18)||boarding<.42){
         f.box(cx-4,cy-14,9,15,1,black);
@@ -1446,7 +1582,8 @@ inline void draw(lake::Frame& f,const Game& g,const HighScores& scores){
     for(double pos:g.runners)if(pos)runner(f,int(round(pos))-cam,pos-g.x);
     f.box(0,0,640,37,.82,black);
     f.text("SAVED "+std::to_string(g.saved),14,12,2);
-    f.text(g.landed?"SOUND RESCUE":coast::location(g.x),320,12,2,1,true);
+    if(g.skyPreview)f.text(std::string("TEST ")+sky.name,320,12,2,1,true,amber);
+    else f.text(g.landed?(g.mode==Mode::Arcade?sky.name:"SOUND RESCUE"):coast::location(g.x),320,12,2,1,true);
     f.text("ABOARD "+std::to_string(g.aboard)+"/6",502,12,2);
     auto base=nearest(g.x);
     if(g.mode==Mode::Arcade){
@@ -1456,9 +1593,10 @@ inline void draw(lake::Frame& f,const Game& g,const HighScores& scores){
                std::to_string(remaining),14,42,1,1,false,amber);
         f.text("SCORE "+std::to_string(g.score),14,56,2,1,false,mint);
         if(g.scouting())f.text("SCOUTING",14,77,1,1,false,mint);
+        if(g.nightLevel())f.text("25% NIGHT BONUS",14,g.scouting()?89:77,1,1,false,amber);
         if(g.time-g.awardAt<1.8){
             f.text(std::to_string(g.lastAward)+" PTS",320,80,2,1,true,amber);
-            if(g.groupBonus)f.text("INCLUDES 250 GROUP BONUS",320,101,1,1,true,amber);
+            if(g.groupBonus)f.text(g.nightLevel()?"INCLUDES GROUP AND NIGHT BONUSES":"INCLUDES 250 GROUP BONUS",320,101,1,1,true,amber);
         }
         int right=626;
         for(int first=0;first<int(g.sites.size());first=Game::incidentEnd(first)){

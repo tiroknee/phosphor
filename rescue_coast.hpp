@@ -172,12 +172,14 @@ struct Coast {
     }
 };
 
-inline std::vector<lake::Color> extend(const std::vector<lake::Color>& original){
+inline std::vector<lake::Color> extend(const std::vector<lake::Color>& original,double stars){
     Coast c;
     for(int y=0;y<shore;++y)c.box(0,y,join+110,1,original[std::min(y,208)*1280+205]);
     for(int i=0;i<300;++i){
         int x=c.roll(join);
-        c.box(x,c.roll(160),1,1,steel);
+        int y=c.roll(160);
+        auto sky=c.pixels[y*stride+x];
+        c.box(x,y,1,1,lake::mix(sky,steel,stars));
     }
     c.range();
     c.marina();

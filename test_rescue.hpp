@@ -803,7 +803,7 @@ inline void testRescue(){
     g.nextRound();
     assert(g.perfect()&&g.score==6100);
     ui.press(Enter,0);
-    assert(g.level==4&&g.lost==0&&g.incidentLimit()==3);
+    assert(g.level==4&&g.lost==0&&g.incidentLimit()==2);
     g.rescued.fill(true);
     g.saved+=24;
     g.nextRound();
@@ -818,7 +818,7 @@ inline void testRescue(){
     for(int seed=1;seed<=200;++seed){
         g.start(Mode::Arcade);
         g.birds.seed=seed;
-        for(int level=2;level<=10;++level){
+        for(int level=2;level<=14;++level){
             g.stage=Stage::Complete;
             g.continueShift();
             assert(g.level==level&&g.ferryX>2800&&g.ferryX<4800);
@@ -831,7 +831,8 @@ inline void testRescue(){
                 assert(x-r>240&&x+r<rescue::home-125);
                 for(int j=0;j<i;++j)assert(std::abs(x-areas[j].first)>r+areas[j].second);
             }
-            if(level>=6){
+            assert(g.incidentLimit()==(level<7?2:3));
+            {
                 g.x=g.ferryX;
                 g.y=160;
                 g.landed=false;
@@ -845,15 +846,30 @@ inline void testRescue(){
                 g.x=g.ferryX;
                 int swimmers=0;
                 for(int i=0;i<Game::raft;++i)if(g.ticking(i))++swimmers;
-                assert(swimmers==2);
-                if(seed==1&&level==6)shot("busy");
+                assert(swimmers==(level<8?0:level<13?1:2));
+                if(seed==1&&level==13)shot("busy");
             }
         }
     }
-    rescue::BirdTraffic early,late;
-    early.update(8,2000,2320,120,0,true,false,1);
-    late.update(8,2000,2320,120,0,true,false,8);
-    assert(early.cooldown-late.cooldown==7&&late.cooldown>=9);
+    for(int level=1;level<=18;++level){
+        rescue::BirdTraffic traffic;
+        traffic.update(8,2000,2320,120,0,true,false,level);
+        assert(traffic.cooldown-int((traffic.seed>>8)%10)==(level<3?16:level<9?13:9));
+        g.start(Mode::Arcade);
+        g.level=level;
+        bool night=level==5||level==11||level==17;
+        // A lighting preview cannot change a level's scoring rules.
+        ui.press(night?'1':'5',0);
+        g.score=100;
+        g.survival[0].remaining=13;
+        for(int i=0;i<24;++i)g.deliver(i);
+        assert(g.score==100+(night?4266:3413));
+        g.rescued.fill(true);
+        g.nextRound();
+        assert(g.score==100+(night?5516:4413));
+        g.continueShift();
+        assert(g.nightBase==0&&g.score==100+(night?5516:4413));
+    }
 
     // Distress signals use simulation time and originate at the vessel.
     for(int v:{Game::raft,Game::trawler,Game::ferry}){
@@ -926,4 +942,107 @@ inline void testRescue(){
     g.rescued.fill(true);
     g.nextRound();
     assert(g.trawlerSeen<0&&g.boatSink()==0&&g.flares[1].start<0);
+
+    // Lighting follows the level, without changing the simulation. Render
+    // identical flight positions to check every sky and cache transition.
+    auto renderFlight=[&](){
+        Screen frame;
+        frame.render({},ui);
+        return frame.pixels;
+    };
+    g.start(Mode::Free);
+    auto practice=renderFlight();
+    approach(7350,149);
+    g.time=1.25;
+    g.length=60;
+    g.angle=.20;
+    auto day=renderFlight();
+    std::array<lake::Color,6> samples{};
+    for(int level=1;level<=6;++level){
+        g.level=level;
+        assert(rescue::skyIndex(g)==level-1);
+        auto pixels=renderFlight();
+        auto sky=pixels[98*lake::W+205];
+        for(int k=0;k<level-1;++k)assert(samples[k]!=sky);
+        samples[level-1]=sky;
+        assert(g.time==1.25&&g.y==149&&g.angle==.20);
+        if(level==5){
+            assert(renderFlight()==pixels);
+            g.pause();
+            auto paused=renderFlight();
+            fly(0,60);
+            assert(renderFlight()==paused);
+            ui.press(Enter,0);
+            assert(renderFlight()==pixels);
+            shot("night");
+        }
+    }
+    g.level=7;
+    auto nextDay=renderFlight();
+    // The HUD now reads LEVEL 7. Compare the scene below it.
+    assert(std::equal(day.begin()+90*lake::W,day.end(),nextDay.begin()+90*lake::W));
+    g.start(Mode::Free);
+    assert(renderFlight()==practice);
+
+    // The beam follows the winch and stops at the pad when overhead.
+    lake::Frame beam;
+    g.landed=false;
+    g.x=3970;
+    g.y=170;
+    g.angle=.3;
+    rescue::searchlight(beam,g,g.camera(),1);
+    assert(beam.pixels[rescue::water*lake::W+363]!=lake::bg);
+    assert(beam.pixels[rescue::water*lake::W+320]==lake::bg);
+    lake::Frame pad;
+    g.x=rescue::westPad;
+    g.angle=0;
+    rescue::searchlight(pad,g,g.camera(),1);
+    assert(pad.pixels[rescue::roof*lake::W+rescue::westPad]!=lake::bg);
+    assert(pad.pixels[rescue::water*lake::W+rescue::westPad]==lake::bg);
+
+    // Compare just the survivor layer. Ripples and final warnings must
+    // not light up the water outside the beam and give away the target.
+    for(int person:{0,Game::ferry}){
+        approach(3970,200);
+        g.rescued.fill(true);
+        g.rescued[person]=false;
+        g.time=.3;
+        g.survival[person].remaining=5;
+        g.x=g.targetX(person);
+        auto brightest=[&](int level){
+            g.level=level;
+            lake::Frame people;
+            rescue::swimmers(people,g,g.camera());
+            int peak=0;
+            for(auto pixel:people.pixels)peak=std::max(peak,int((pixel>>8)&255));
+            return peak;
+        };
+        assert(brightest(5)==255);
+        g.x+=100;
+        assert(brightest(5)<60);
+        assert(brightest(4)>60&&brightest(4)<220);
+        assert(brightest(1)==255);
+        g.x=g.targetX(person)+30;
+        assert(brightest(5)<60);
+        g.angle=std::atan(-30./(g.surface(person)-g.y-2));
+        assert(brightest(5)==255);
+        g.landed=true;
+        assert(brightest(5)<60);
+    }
+
+    for(auto mode:{Mode::Free,Mode::Arcade}){
+        g.start(mode);
+        g.level=3;
+        auto normal=renderFlight();
+        for(int k='1';k<='6';++k){
+            ui.press(k,0);
+            assert(rescue::skyIndex(g)==k-'1'&&g.level==3&&g.mode==mode);
+        }
+        ui.press(Escape,0);
+        ui.press('5',0);
+        assert(g.paused&&rescue::skyIndex(g)==4);
+        ui.press(Enter,0);
+        ui.press('0',0);
+        assert(renderFlight()==normal);
+    }
 }

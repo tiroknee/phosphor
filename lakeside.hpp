@@ -192,6 +192,8 @@ struct UI {
                 else if(k=='2')game.mode=Mode::Arcade;
                 else if(k=='W'||k=='S'||k==Up||k==Down)
                     game.mode=game.mode==Mode::Free?Mode::Arcade:Mode::Free;
+            }else if(game.stage==Stage::Play&&k>='0'&&k<='6'){
+                game.skyPreview=k-'0';
             }else if(game.stage==Stage::Over||game.paused){
                 if(k==Escape)home();
                 else if(k=='M')game.start(game.mode,true);
