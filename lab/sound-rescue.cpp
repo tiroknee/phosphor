@@ -1,6 +1,6 @@
 // Standalone layout study. Compile with c++ -std=c++17 lab/sound-rescue.cpp
 // and redirect stdout to a PPM file.
-#include "../lake.hpp"
+#include "../src/core/lake.hpp"
 #include <iostream>
 
 int main(){

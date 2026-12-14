@@ -1,3 +1,4 @@
+#include "test_controller.hpp"
 #include "test_rescue.hpp"
 #include "test_controls.hpp"
 #include "test_scenery.hpp"
@@ -10,7 +11,7 @@
 #include <fstream>
 #include <iostream>
 int main(){
-    testUI();testRescue();testControls();testScenery();
+    testController();testUI();testRescue();testControls();testScenery();
     testWeather();
     testEffects();testLiving();
     lake::Frame f;

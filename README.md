@@ -256,6 +256,21 @@ Private files under `~/.local/state/phosphor-health/` cover the current UTC day 
 
 CPU is the service average between samples from the same invocation (100% per core). RSS measures the main process. The first sample has no CPU interval. Compare memory within a single run. Check gaps against the five-minute cadence and the actual start time. The restart counter can reset on a manual restart or reboot. A successful HDMI command cannot confirm the panel lit up.
 
+## Source layout
+
+The native and browser builds share one [application controller](src/core/controller.hpp). Each host passes in elapsed time, key events and the wall clock. The controller advances the simulation and returns a 640×360 frame, cursor, brightness and time until the next update. A host can reuse the previous frame while only the cursor changes.
+
+| Directory | Responsibilities |
+| --- | --- |
+| [src/core](src/core/) | Controller, menus, landscapes, effects, data models and Sound Rescue |
+| [src/native](src/native/) | SDL window and input, Pi hardware, watchdog and background workers |
+| [web](web/) | WebAssembly bindings, browser controls and storage, sample data and browser tests |
+| [tests](tests/) | C++ and Python suites, including controller checks shared with WebAssembly |
+| [lab](lab/) | Disposable Pi 3B emulator and experiments |
+| [docs](docs/) | Published clock, screenshots and concept art |
+
+Keep behavior shared by both hosts in the controller or the relevant core module. Keep device operations and browser APIs in the host adapters. Python helpers, installer and service units remain at the root so existing launch commands and release paths stay valid. Build outputs go in ignored `build/`, except for the generated Pages file `docs/index.html`.
+
 ## Tests
 
 Run `make test-pi3` for a disposable Raspberry Pi OS Lite guest on your Mac. The [Pi 3B lab guide](lab/README.md) covers setup, test coverage and the serial log.
@@ -268,7 +283,7 @@ See [the project plan](PROJECT.md) for options, hardware checks and the [follow-
 
 ### Rebuild the browser clock
 
-With Emscripten 4.0.15 activated, run `make web` and open `docs/index.html`. The file embeds the WebAssembly renderer and needs no server. Edit `web/clock.cpp` and `web/shell.html`, then regenerate the HTML after changes to the preview or shared renderer.
+With Emscripten 4.0.15 activated, run `make test-web-controller` to run shared assertions natively and under Node and compare six fixed frames byte for byte (three landscapes at dusk, menu, mode selection and Free Play). Then run `make web` and open `docs/index.html`. The file embeds the WebAssembly renderer and needs no server. Edit `web/clock.cpp` and `web/shell.html`, then regenerate the HTML after changes to the preview or shared renderer.
 
 With Playwright and its Chromium and WebKit browsers installed, run `node web/test.cjs` to exercise the offline file, or pass a URL to test a hosted build.
 

@@ -1,16 +1,13 @@
-#include "../lakeside.hpp"
+#include "controller.hpp"
 #include <emscripten.h>
 
 namespace {
 using namespace lakeside;
-UI ui;
-Screen frame;
-effects::Layer animation;
+runtime::Controller app(790);
+auto& ui=app.ui;
 std::array<uint32_t,lake::W*lake::H> rgba;
 constexpr auto settings="/tmp/settings";
-int preview=0,sky=0,brightness=255;
-bool grid=false,dirty=true;
-double elapsed=0,demoEnd=21;
+int brightness=255;
 
 void samples(std::tm local,std::time_t now){
     auto& r=ui.report;
@@ -45,12 +42,12 @@ void samples(std::tm local,std::time_t now){
     }
 }
 
-void resetPreview(){
-    grid=false;preview=sky=0;demoEnd=0;
-    ui.artPreview=-1;ui.moonPreview=false;
+uint32_t canvasColor(lake::Color c){
+    return 0xff000000u|((c&255)<<16)|(c&0xff00)|((c>>16)&255);
 }
 
 void calibration(){
+    static lake::Frame frame;
     frame.box(0,0,640,360,1,lake::bg);
     for(int x:{160,320,480})for(int i=0;i<720;i++){
         double a=i*3.14159265/360;
@@ -58,6 +55,7 @@ void calibration(){
     }
     for(int y:{0,359})frame.box(0,y,640,1);
     for(int x:{0,639})frame.box(x,0,1,360);
+    std::transform(frame.pixels.begin(),frame.pixels.end(),rgba.begin(),canvasColor);
 }
 }
 
@@ -70,14 +68,14 @@ EMSCRIPTEN_KEEPALIVE void init(bool reduced){
     ui.scores.load("/tmp/scores");
     ui.notice="SAMPLE LOCATION ONLY";
     ui.photoMissing=true;
-    if(reduced||!ui.prefs[Animation])demoEnd=0;
+    app.demo(!reduced&&ui.prefs[Animation]);
 }
 
 EMSCRIPTEN_KEEPALIVE const uint32_t* pixels(){return rgba.data();}
 EMSCRIPTEN_KEEPALIVE uint32_t* photo(){
     ui.photo.resize(rgba.size());
     ui.photoMissing=false;
-    dirty=true;
+    app.invalidate();
     return ui.photo.data();
 }
 
@@ -94,107 +92,66 @@ EMSCRIPTEN_KEEPALIVE const char* screen(){
     }
     if(ui.shortcuts)return "Clock keys";
     if(ui.confirmReset)return "Restore defaults";
-    if(grid)return "Calibration";
+    if(app.grid)return "Calibration";
     constexpr const char* names[]={"Clock","Menu","Weather","Today","Settings","About"};
     return names[ui.page];
 }
 
 EMSCRIPTEN_KEEPALIVE int option(int index){
-    const int values[]={ui.artPreview<0?ui.prefs[Backdrop]:ui.artPreview,preview,sky,
+    const int values[]={ui.artPreview<0?ui.prefs[Backdrop]:ui.artPreview,app.preview,app.sky,
                         ui.prefs[Clock],ui.prefs[Animation],brightness};
     return values[index];
 }
 
 EMSCRIPTEN_KEEPALIVE int configure(int index,int value){
-    grid=false;
-    dirty=true;
+    app.grid=false;
+    app.invalidate();
     if(value<0)return 0;
-    if(index==1){if(value>lake::previewCount)return 0;preview=value;return 0;}
-    if(index==2){if(value>6)return 0;sky=value;return 0;}
+    if(index==1){if(value>lake::previewCount)return 0;app.setPreview(value);return 0;}
+    if(index==2){if(value>6)return 0;app.setSky(value);return 0;}
     int setting=index==0?Backdrop:index==3?Clock:Animation;
     if(value>=Settings::choices[setting])return 0;
     if(setting==Backdrop)ui.artPreview=-1;
-    if(setting==Animation)demoEnd=0;
+    if(setting==Animation)app.demo(false);
     ui.prefs.value[setting]=value;
     return ui.prefs.save(settings)?1:0;
 }
 
-EMSCRIPTEN_KEEPALIVE void blur(){
-    if(ui.page==Rescue)ui.game.pause();
-    dirty=true;
-}
+EMSCRIPTEN_KEEPALIVE void blur(){app.blur();}
+EMSCRIPTEN_KEEPALIVE void rebase(double ms){app.rebase(uint64_t(ms));}
 
 EMSCRIPTEN_KEEPALIVE int key(int k,bool down,double ms){
+    app.advance(uint64_t(ms));
     if(k==16){ui.game.boost=down;return 0;}
-    if(!down){
-        if(ui.page==Rescue)ui.game.key(k,false);
-        return 0;
-    }
-    dirty=true;
-    if(ui.page==Lake&&!ui.clockTyping()){
-        if(k!='G')grid=false;
-        if(k=='G')grid=!grid;
-        if(k=='A')demoEnd=elapsed+21;
-        if(k=='W')sky=(sky+1)%7;
-        if(k>='0'&&k<='6')preview=k-'0';
-        if(k=='0'||k==' ')resetPreview();
-    }
+    if(!down){app.release(k);return 0;}
     if(ui.page==Preferences&&ui.row==Location&&k==Enter&&!ui.confirmReset)return 0;
-    bool score=ui.page==Rescue&&ui.game.entering(ui.scores)&&k==Enter&&ui.game.initials.size()==3;
-    bool save=ui.press(k,uint64_t(ms));
-    if(ui.page==Rescue)resetPreview();
-    if(save)return ui.prefs.save(settings)?1:0;
-    return score&&!ui.scores.saveFailed?2:0;
+    auto result=app.press(k,uint64_t(ms));
+    if(result==runtime::Controller::Save::Preferences)return ui.prefs.save(settings)?1:0;
+    return result==runtime::Controller::Save::Scores?2:0;
 }
 
-EMSCRIPTEN_KEEPALIVE int render(double ms,double delta){
+EMSCRIPTEN_KEEPALIVE int render(double ms){
+    auto tick=uint64_t(ms);
+    app.advance(tick);
     auto now=std::time(nullptr);
-    auto local=*std::localtime(&now);
     static std::time_t minute=-1;
     if(now/60!=minute||ui.refreshAgenda){
-        samples(local,now);
+        samples(*std::localtime(&now),now);
         ui.refreshAgenda=false;
-        minute=now/60;dirty=true;
+        minute=now/60;
+        app.invalidate();
     }
-    if(ui.expire(uint64_t(ms)))dirty=true;
-    if(ui.page==Rescue&&ui.game.active()){
-        ui.game.advance(delta);
-        dirty=true;
+    app.expire(tick);
+    auto view=app.render(tick,now);
+    brightness=view.brightness;
+    if(app.grid)calibration();
+    else{
+        std::transform(view.pixels,view.pixels+rgba.size(),rgba.begin(),canvasColor);
+        if(view.cursor)for(int j=0;j<14;j++)
+            std::fill_n(rgba.begin()+(view.y+j)*lake::W+view.x,10,canvasColor(view.color));
     }
-    brightness=ui.level(false,local.tm_hour);
-    bool playing=ui.page==Rescue&&ui.game.active();
-    bool clock=ui.page==Lake&&!grid;
-    if(clock)elapsed+=delta;
-    bool picture=ui.scene(now)==lake::Photos&&!ui.photo.empty()&&!preview&&!sky;
-    bool moving=clock&&!picture&&(ui.prefs[Animation]||elapsed<demoEnd);
-    if(frame.moving!=moving)dirty=true;
-    auto air=effects::conditions(ui.report,now,sky);
-    if(dirty){
-        frame.moving=moving;
-        if(grid)calibration();
-        else frame.render(lake::sceneTime(local,preview),ui,true,true,preview!=0,air.cover,now,sky!=0);
-        dirty=false;
-    }
-    auto color=phosphor(ui.prefs[Tone]);
-    const auto* source=frame.pixels.data();
-    effects::Activity activity;
-    if(moving)activity=effects::Activity(ui.scene(now),elapsed,790,elapsed<demoEnd?21-(demoEnd-elapsed):-1);
-    if(clock&&!picture&&(moving||sky))
-        source=animation.compose(frame,air,moving?elapsed:0,color,ui.prefs[Scan],sky,activity);
-    // Convert XRGB words to little-endian canvas RGBA.
-    for(size_t i=0;i<rgba.size();++i){
-        auto c=source[i];
-        rgba[i]=0xff000000u|((c&255)<<16)|(c&0xff00)|((c>>16)&255);
-    }
-    if(!grid&&!ui.shake&&!ui.shortcuts&&ui.page<=Menu&&int(ms/600)%2==0){
-        int x=(clock?44+frame.shift.x:54)+12*int(ui.input.size());
-        int y=clock?328+frame.shift.y:121;
-        for(int j=0;j<14;j++)std::fill_n(rgba.begin()+(y+j)*640+x,10,
-            0xff000000u|((color&255)<<16)|(color&0xff00)|((color>>16)&255));
-    }
-    if(playing)return 0;
-    if(ui.shake)return 45;
-    if(!moving)return ui.page<=Menu?300:1000;
-    return air.interval()?std::min(activity.interval(),air.interval()):activity.interval();
+    // requestAnimationFrame drives flight. The controller decides when to
+    // actually produce another frame, even on high-refresh-rate displays.
+    return app.playing()?0:app.delay(tick);
 }
 }

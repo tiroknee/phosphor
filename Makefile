@@ -10,22 +10,26 @@ SYSTEMD_FLAGS = $(shell pkg-config --exists libsystemd && echo -DPHOSPHOR_SYSTEM
 DRM_FLAGS = $(shell pkg-config --exists libdrm && echo -DPHOSPHOR_DRM && pkg-config --cflags --libs libdrm)
 endif
 
-build/phosphor: main.cpp health.hpp display_power.hpp photo_worker.hpp lake.hpp rescue.hpp rescue_coast.hpp scenery.hpp motion.hpp lakeside.hpp agenda.hpp effects.hpp living.hpp weather.hpp weather_worker.hpp agenda_worker.hpp
+CORE_HEADERS := $(wildcard src/core/*.hpp)
+NATIVE_HEADERS := $(wildcard src/native/*.hpp)
+INCLUDES := -Isrc/core -Isrc/native
+# Match WebAssembly's separate multiply and add when rounding color channels.
+RENDER_FLAGS := -ffp-contract=off
+
+build/phosphor: src/native/main.cpp Makefile $(CORE_HEADERS) $(NATIVE_HEADERS)
 	mkdir -p build
-	$(CXX) $(CXXFLAGS) main.cpp -o $@ $(SDL_FLAGS) $(DRM_FLAGS) $(SYSTEMD_FLAGS)
+	$(CXX) $(CXXFLAGS) $(RENDER_FLAGS) $(INCLUDES) $< -o $@ $(SDL_FLAGS) $(DRM_FLAGS) $(SYSTEMD_FLAGS)
 
 .PHONY: test
 test: build/test
 	./build/test
-	python3 -B test_weather.py
-	python3 -B test_health.py
-	python3 -B test_install.py
-	@if test -x build/photo-env/bin/python; then build/photo-env/bin/python -B test_photos.py; else echo "Skipping optional photo tests (run make photos)"; fi
-	@if test -x build/calendar-env/bin/python; then build/calendar-env/bin/python -B test_agenda.py; else echo "Skipping optional calendar tests (run make calendar)"; fi
+	PYTHONPATH=tests python3 -B -m unittest test_weather test_health test_install
+	@if test -x build/photo-env/bin/python; then PYTHONPATH=tests build/photo-env/bin/python -B -m unittest test_photos; else echo "Skipping optional photo tests (run make photos)"; fi
+	@if test -x build/calendar-env/bin/python; then PYTHONPATH=tests build/calendar-env/bin/python -B -m unittest test_agenda; else echo "Skipping optional calendar tests (run make calendar)"; fi
 
-build/test: test.cpp test_rescue.hpp test_ui.hpp test_controls.hpp test_scenery.hpp lake.hpp rescue.hpp rescue_coast.hpp scenery.hpp motion.hpp lakeside.hpp agenda.hpp effects.hpp living.hpp weather.hpp test_weather.hpp test_effects.hpp
+build/test: tests/test.cpp Makefile $(wildcard tests/*.hpp) $(CORE_HEADERS) $(NATIVE_HEADERS)
 	mkdir -p build
-	$(CXX) $(CXXFLAGS) test.cpp -o $@
+	$(CXX) $(CXXFLAGS) $(RENDER_FLAGS) $(INCLUDES) $< -o $@
 
 .PHONY: calendar
 calendar:
@@ -56,11 +60,21 @@ lab-setup:
 test-pi3:
 	python3 -B lab/pi3.py test
 
+.PHONY: test-web-controller
+test-web-controller:
+	mkdir -p build
+	$(CXX) $(CXXFLAGS) $(RENDER_FLAGS) -Isrc/core -UNDEBUG tests/web_controller.cpp -o build/controller-native
+	em++ -Isrc/core -std=c++17 -O3 $(RENDER_FLAGS) -UNDEBUG -sASSERTIONS=1 -sNODERAWFS -sSTACK_SIZE=1048576 \
+		-sINITIAL_MEMORY=33554432 -sENVIRONMENT=node tests/web_controller.cpp -o build/test-controller.cjs
+	TZ=UTC ./build/controller-native > build/controller-native.bin
+	TZ=UTC node build/test-controller.cjs > build/controller-web.bin
+	cmp build/controller-native.bin build/controller-web.bin
+
 # Standalone browser clock. Emscripten 4.0.15, no SDL or server required.
 .PHONY: web
 web:
 	mkdir -p build
-	em++ -std=c++17 -O3 -sSTACK_SIZE=1048576 -sINITIAL_MEMORY=33554432 web/clock.cpp --no-entry -sSINGLE_FILE -sMODULARIZE \
+	em++ -Isrc/core -std=c++17 -O3 $(RENDER_FLAGS) -sSTACK_SIZE=1048576 -sINITIAL_MEMORY=33554432 web/clock.cpp --no-entry -sSINGLE_FILE -sMODULARIZE \
 		-sEXPORT_NAME=Phosphor -sENVIRONMENT=web -sEXPORTED_RUNTIME_METHODS=HEAPU8,FS,UTF8ToString \
 		-o build/clock.js
 	python3 -c 'from pathlib import Path; Path("docs/index.html").write_text(Path("web/shell.html").read_text().replace("<!-- LICENSE -->", "<!--\n" + Path("LICENSE").read_text() + "-->").replace("/* CLOCK */", Path("build/clock.js").read_text()))'

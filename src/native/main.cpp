@@ -5,7 +5,7 @@
 #include "photo_worker.hpp"
 #include "motion.hpp"
 #include "display_power.hpp"
-#include "effects.hpp"
+#include "controller.hpp"
 #include <charconv>
 #include <stdexcept>
 #include <iostream>
@@ -88,9 +88,11 @@ void run(Options o){
     DisplayPower power(win);
     Motion sensor(o.simulate?-1:o.pin,o.low);
     Wake wake;
-    lakeside::Screen frame;
-    lakeside::UI ui;
-    if(o.rescue){ui.page=lakeside::Rescue;ui.game.start(rescue::Mode::Free,true);o.grid=false;}
+    runtime::Controller app(uint32_t(std::time(nullptr)));
+    auto& ui=app.ui;
+    app.preview=o.preview;app.sky=o.sky;app.grid=o.grid;
+    app.scan=o.scan;app.glow=o.glow;
+    if(o.rescue){ui.openRescue();app.grid=false;}
     lakeside::WeatherWorker weather(ui);
     lakeside::AgendaWorker calendar;
     lakeside::PhotoWorker photos;
@@ -98,40 +100,28 @@ void run(Options o){
     if(!file.empty())ui.scores.load(file.parent_path()/"rescue-scores");
     if(ui.prefs.load(file))SDL_Log("Preferences loaded");
     else SDL_Log("Using default preferences");
-    effects::Layer animation;
-    uint64_t nextFrame=0,skyStart=0,activeMs=0,lastTick=0,demoUntil=0;
-    const auto seed=uint32_t(std::time(nullptr));
-    double previousCover=-1;
+    uint64_t lastTick=0;
     auto start=SDL_GetTicks();
-    int lastMinute=-1,oldSignal=-1;
+    int oldSignal=-1,loggedPage=-1,loggedScene=-1;
     bool dirty=true,dim=false,blink=false,quit=false;
     SDL_Event e{};
     health::Watchdog watchdog;
     while(!quit){
         auto now=SDL_GetTicks()-start;
         if(now-lastTick>1000)health::record("slow_loop",now-lastTick);
-        if(!dim&&ui.page==lakeside::Lake&&!o.grid)activeMs+=now-lastTick;
-        if(ui.page==lakeside::Rescue&&ui.game.active()){
-            ui.game.boost=(SDL_GetModState()&SDL_KMOD_SHIFT)!=0;
-            ui.game.advance((now-lastTick)/1000.);
-            if(!ui.game.active())lastMinute=-1;
-        }
+        if(app.playing())ui.game.boost=(SDL_GetModState()&SDL_KMOD_SHIFT)!=0;
+        app.advance(now,dim);
         lastTick=now;
         if(o.seconds&&now>=uint64_t(o.seconds)*1000)break;
         bool key=false;
         while(SDL_PollEvent(&e)){
             if(e.type==SDL_EVENT_QUIT||e.type==SDL_EVENT_WINDOW_CLOSE_REQUESTED)quit=true;
             if(e.type==SDL_EVENT_WINDOW_EXPOSED||e.type==SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)dirty=true;
-            if(ui.page==lakeside::Rescue){
-                if(e.type==SDL_EVENT_WINDOW_FOCUS_LOST){
-                    ui.game.pause();
-                    lastMinute=-1;
-                }
-                if(e.type==SDL_EVENT_KEY_UP){
-                    auto code=e.key.key;
-                    if(code==SDLK_SPACE)ui.game.key(' ',false);
-                    if(code>=SDLK_A&&code<=SDLK_Z)ui.game.key('A'+int(code-SDLK_A),false);
-                }
+            if(e.type==SDL_EVENT_WINDOW_FOCUS_LOST)app.blur();
+            if(e.type==SDL_EVENT_KEY_UP){
+                auto code=e.key.key;
+                if(code==SDLK_SPACE)app.release(' ');
+                if(code>=SDLK_A&&code<=SDLK_Z)app.release('A'+int(code-SDLK_A));
             }
             if(e.type!=SDL_EVENT_KEY_DOWN)continue;
             key=true;
@@ -144,23 +134,7 @@ void run(Options o){
             }
             // Keep the first letter if typing RESCUE wakes the clock.
             if(dim&&code!=SDLK_R&&ui.input.empty())continue;
-            if(ui.page==lakeside::Lake&&!ui.clockTyping()){
-                if(code==SDLK_ESCAPE&&ui.input.empty())continue;
-                if(code>=SDLK_A&&code<=SDLK_Z&&code!=SDLK_G)o.grid=false;
-                if(code==SDLK_G)o.grid=!o.grid;
-                if(code==SDLK_A)demoUntil=activeMs+21000;
-                if(code==SDLK_0||code==SDLK_SPACE)demoUntil=0;
-                if(code==SDLK_W||code==SDLK_0||code==SDLK_SPACE){
-                    o.sky=code==SDLK_W?(o.sky+1)%7:0;
-                    o.grid=false;skyStart=activeMs;
-                    SDL_Log("Weather mode %s",effects::labels[o.sky]);
-                }
-                if(code>=SDLK_0&&code<=SDLK_0+lake::previewCount){
-                    o.preview=code-SDLK_0;
-                    o.grid=false;
-                }
-                if(code==SDLK_SPACE){o.grid=false;o.preview=0;}
-            }
+            if(ui.page==lakeside::Lake&&code==SDLK_ESCAPE&&ui.input.empty())continue;
             int action=0;
             if(code>=SDLK_0&&code<=SDLK_9)action=int(code);
             if(code>=SDLK_A&&code<=SDLK_Z)action='A'+int(code-SDLK_A);
@@ -175,24 +149,17 @@ void run(Options o){
                 case SDLK_RETURN:case SDLK_KP_ENTER:action=lakeside::Enter;break;
                 case SDLK_BACKSPACE:action=lakeside::Erase;break;
             }
-            if(ui.press(action,now)){
+            int previousSky=app.sky;
+            if(app.press(action,now)==runtime::Controller::Save::Preferences){
                 ui.saveFailed=!ui.prefs.save(file);
                 if(ui.saveFailed)SDL_Log("Could not save preferences");
             }
-            if(ui.page==lakeside::Rescue&&action==lakeside::Enter){
-                o.preview=o.sky=0;
-                demoUntil=0;
-            }
-            lastMinute=-1;
-            dirty=true;
+            if(app.sky!=previousSky)SDL_Log("Weather mode %s",effects::labels[app.sky]);
         }
         if(quit)break;
-        if(weather.poll(ui,now))lastMinute=-1;
-        if(calendar.poll(ui,now))lastMinute=-1;
-        if(ui.expire(now)){
-            lastMinute=-1;
-            if(!ui.shake)SDL_Log("Idle return to clock");
-        }
+        if(weather.poll(ui,now))app.invalidate();
+        if(calendar.poll(ui,now))app.invalidate();
+        if(app.expire(now)&&!ui.shake)SDL_Log("Idle return to clock");
         Signal state=!ui.prefs[lakeside::MotionOn]?Signal::missing:
                      o.simulate?Signal::idle:sensor.read();
         if(int(state)!=oldSignal){
@@ -209,78 +176,41 @@ void run(Options o){
         // Avoid page flips on a disabled CRTC. Keep polling input and both
         // data workers while the monitor sleeps.
         bool standby=dim&&ui.prefs[lakeside::MotionOn]==2;
-        bool album=ui.page==lakeside::Lake&&!o.grid&&!o.preview&&!o.sky&&ui.artPreview<0;
-        if(photos.poll(ui,now,album&&!standby))lastMinute=-1;
+        if(photos.poll(ui,now,app.album()&&!standby))app.invalidate();
         if(power.sleep(standby)){
             if(!standby)throw std::runtime_error("Could not wake HDMI");
-            lastMinute=-1;
+            app.invalidate();
             watchdog.tick(now);
             SDL_Delay(100);
             continue;
         }
-        auto wall=std::time(nullptr);
-        auto local=*std::localtime(&wall);
-        int hour=local.tm_hour;
-        int minute=local.tm_yday*1440+local.tm_hour*60+local.tm_min;
-        const bool lakeView=ui.page==lakeside::Lake&&!o.grid;
-        bool photo=album&&ui.scene(wall)==lake::Photos&&!ui.photo.empty();
-        auto air=lakeView&&!photo?effects::conditions(ui.report,wall,o.sky):effects::Air{};
-        bool demo=activeMs<demoUntil;
-        bool animate=lakeView&&!photo&&(ui.prefs[lakeside::Animation]||demo);
-        effects::Activity activity;
-        if(animate){
-            int scene=ui.scene(wall);
-            if(scene==lake::Photos)scene=lake::Lake;
-            activity=effects::Activity(scene,activeMs/1000.,seed,
-                demo?21.-(demoUntil-activeMs)/1000.:-1.);
+        auto view=app.render(now,std::time(nullptr),dim);
+        if(loggedPage!=ui.page||loggedScene!=app.preview){
+            SDL_Log("Page %s scene %d",ui.page==lakeside::Lake?"LAKE":ui.page==lakeside::Menu?"MENU":
+                    ui.page==lakeside::Rescue?"RESCUE":lakeside::commands[ui.page-lakeside::Weather],app.preview);
+            loggedPage=ui.page;loggedScene=app.preview;
         }
-        bool playing=ui.page==lakeside::Rescue&&ui.game.active();
-        bool refresh=(playing&&now>=nextFrame)||lastMinute!=minute||air.cover!=previousCover||frame.moving!=animate;
-        frame.moving=animate;
-        if(refresh){
-            local=lake::sceneTime(local,o.preview);
-            static int loggedPage=-1,loggedScene=-1;
-            if(loggedPage!=ui.page||loggedScene!=o.preview){
-                SDL_Log("Page %s scene %d",ui.page==lakeside::Lake?"LAKE":ui.page==lakeside::Menu?"MENU":
-                        ui.page==lakeside::Rescue?"RESCUE":lakeside::commands[ui.page-lakeside::Weather],o.preview);
-                loggedPage=ui.page;loggedScene=o.preview;
-            }
-            frame.render(local,ui,o.scan,o.glow,o.preview!=0,air.cover,wall,o.sky!=0);
-            lastMinute=minute;
-            previousCover=air.cover;
-        }
-        int interval=playing?16:activity.interval();
-        if(air.interval()&&animate)interval=std::min(interval,air.interval());
-        if(dim)interval=0;
-        if(refresh||(interval&&now>=nextFrame)){
-            auto pixels=static_cast<const lake::Color*>(frame.pixels.data());
-            if(lakeView&&(animate||o.sky||air.interval()))
-                pixels=animation.compose(frame,air,animate?(activeMs-skyStart)/1000.:0.,
-                    lakeside::phosphor(ui.prefs[lakeside::Tone]),o.scan&&ui.prefs[lakeside::Scan],o.sky,activity);
-            check(SDL_UpdateTexture(tex,nullptr,pixels,lake::W*4));
-            nextFrame=now+interval;
+        if(view.updated){
+            check(SDL_UpdateTexture(tex,nullptr,view.pixels,lake::W*4));
             dirty=true;
         }
-        bool cursor=!dim&&!o.grid&&!ui.shake&&!ui.shortcuts&&ui.page<=lakeside::Menu&&now%1200<750;
-        if(cursor!=blink){blink=cursor;dirty=true;}
+        if(view.cursor!=blink){blink=view.cursor;dirty=true;}
         if(dirty){
             int w,h;
             check(SDL_GetRenderOutputSize(r,&w,&h));
             check(SDL_SetRenderDrawColor(r,2,12,9,255));
             check(SDL_RenderClear(r));
-            if(o.grid)grid(r,w,h);
+            if(app.grid)grid(r,w,h);
             else{
                 float scale=std::min(w/640.f,h/360.f);
                 if(scale>=1)scale=std::floor(scale);
                 SDL_FRect dest{(w-640*scale)/2,(h-360*scale)/2,640*scale,360*scale};
-                Uint8 level=ui.level(dim,hour);
+                Uint8 level=view.brightness;
                 check(SDL_SetTextureColorMod(tex,level,level,level));
                 check(SDL_RenderTexture(r,tex,nullptr,&dest));
                 if(blink){
-                    int x=(ui.page==lakeside::Lake?44+frame.shift.x:54)+12*int(ui.input.size());
-                    int y=ui.page==lakeside::Lake?328+frame.shift.y:121;
-                    SDL_FRect block{dest.x+x*scale,dest.y+y*scale,10*scale,14*scale};
-                    auto color=lakeside::phosphor(ui.prefs[lakeside::Tone]);
+                    SDL_FRect block{dest.x+view.x*scale,dest.y+view.y*scale,10*scale,14*scale};
+                    auto color=view.color;
                     auto channel=[&](int shift){return Uint8(((color>>shift)&255)*level/255);};
                     check(SDL_SetRenderDrawColor(r,channel(16),channel(8),channel(0),255));
                     check(SDL_RenderFillRect(r,&block));
@@ -290,7 +220,7 @@ void run(Options o){
             static bool logged=false;
             if(!logged){
                 auto mode=SDL_GetCurrentDisplayMode(display);
-                SDL_Log("Output %dx%d, display %.2f Hz, scene=%d, grid=%d",w,h,mode?mode->refresh_rate:0,o.preview,o.grid);
+                SDL_Log("Output %dx%d, display %.2f Hz, scene=%d, grid=%d",w,h,mode?mode->refresh_rate:0,app.preview,app.grid);
                 health::record("ready");
                 logged=true;
             }
@@ -299,8 +229,7 @@ void run(Options o){
         // Only signal progress after a complete pass through the display loop.
         watchdog.tick(now);
         auto elapsed=SDL_GetTicks()-start;
-        int delay=interval?int(std::min<uint64_t>(100,nextFrame>elapsed?nextFrame-elapsed:1)):100;
-        if(ui.shake)delay=std::min(delay,15);
+        int delay=std::min(100,app.delay(elapsed));
         SDL_WaitEventTimeout(nullptr,photos.busy()?std::min(delay,3):delay);
     }
     power.sleep(false);

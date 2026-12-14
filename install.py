@@ -63,12 +63,14 @@ def build():
     run("pkg-config", "--exists", "sdl3", "libdrm", "libsystemd")
     release = Path(tempfile.mkdtemp(prefix="release-", dir=ROOT))
     try:
-        for name in ("VERSION", "main.cpp", "Makefile", "requirements-calendar.in",
+        for name in ("VERSION", "Makefile", "requirements-calendar.in",
                      "weather.py", "agenda.py", "health.py", "photos.py"):
             shutil.copyfile(SOURCE / name, release / name)
-        for src in SOURCE.glob("*.hpp"):
-            if not src.name.startswith("test"):
-                shutil.copyfile(src, release / src.name)
+        for folder in ("src/core", "src/native"):
+            (release / folder).mkdir(parents=True)
+            for src in (SOURCE / folder).iterdir():
+                if src.suffix in (".hpp", ".cpp"):
+                    shutil.copyfile(src, release / folder / src.name)
         run("make", "build/phosphor", "calendar", "photos", cwd=release)
         for name in FILES:
             unit = (SOURCE / name).read_text().replace("%h/phosphor", "%h/.local/share/phosphor/" + release.name)

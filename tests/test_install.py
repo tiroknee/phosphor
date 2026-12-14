@@ -54,9 +54,12 @@ class InstallerTest(unittest.TestCase):
             if self.bad_build:
                 raise RuntimeError("build failure")
             release = kwargs["cwd"]
-            self.assertTrue((release / "health.hpp").exists())
-            self.assertTrue((release / "rescue.hpp").exists())
-            self.assertTrue((release / "rescue_coast.hpp").exists())
+            self.assertTrue((release / "src/native/health.hpp").exists())
+            self.assertTrue((release / "src/core/rescue.hpp").exists())
+            self.assertTrue((release / "src/core/rescue_coast.hpp").exists())
+            self.assertTrue((release / "src/core/controller.hpp").is_file())
+            self.assertTrue((release / "src/native/main.cpp").is_file())
+            self.assertFalse((release / "tests").exists())
             self.assertEqual((release / "VERSION").read_text(), (setup.SOURCE / "VERSION").read_text())
             (release / "VERSION").write_text(self.version)
             (release / "build").mkdir()

@@ -23,7 +23,7 @@ cd /var/tmp/phosphor
 tar -mxf /boot/firmware/source.tar
 echo "PHOSPHOR version $(cat VERSION)"
 echo "Testing Python helpers and simulated installation"
-python3 -B -m unittest -v test_weather test_health test_install
+PYTHONPATH=tests python3 -B -m unittest -v test_weather test_health test_install
 echo "Building native ARM64 C++ tests"
 make CXXFLAGS="-std=c++17 -O0 -Wall -Wextra" build/test
 echo "Running renderer, controls and motion tests"

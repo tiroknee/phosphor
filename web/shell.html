@@ -116,7 +116,8 @@ Phosphor().then(clock => {
   panels.Arcade = panels['Free Play'] = [flight,
     'Hold W to lift off, A to fly west, D east, S down. Shift boosts. Hold Space to lower the basket, release to reel in. Esc pauses.'];
 
-  let last = performance.now(), timer, raf, page;
+  clock._rebase(performance.now());
+  let timer, raf, page;
   function send(key, down=true) {
     const code = keys[key] ?? key.toUpperCase().charCodeAt(0);
     save(clock._key(code, down, performance.now()));
@@ -157,8 +158,7 @@ Phosphor().then(clock => {
     cancelAnimationFrame(raf);
     if (document.hidden) return;
     const now = performance.now();
-    const delay = clock._render(now, (now-last)/1000);
-    last = now;
+    const delay = clock._render(now);
     image.data.set(data);
     context.putImageData(image,0,0);
     const next = clock.UTF8ToString(clock._screen());
@@ -231,7 +231,7 @@ Phosphor().then(clock => {
   window.addEventListener('blur',() => { clock._blur(); draw(); });
   document.onvisibilitychange = () => {
     if (document.hidden) clock._blur();
-    last = performance.now();
+    clock._rebase(performance.now());
     draw();
   };
   draw();

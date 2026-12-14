@@ -86,11 +86,11 @@ def prepare(work):
         run("fdtput", "-t", "s", work / DTB, node, key, value)
     run("fdtput", "-d", work / DTB, uart, "skip-init")
     with tarfile.open(work / "source.tar", "w") as tar:
-        for name in ("Makefile", "VERSION", "main.cpp", "test.cpp", "requirements-calendar.in",
+        for name in ("Makefile", "VERSION", "requirements-calendar.in",
                      "phosphor.service", "phosphor-health.service", "phosphor-health.timer",
                      "install.py", "agenda.py", "photos.py", "health.py", "weather.py",
-                     "test_install.py", "test_health.py", "test_weather.py", "test_photos.py",
-                     "test_agenda.py", *sorted(p.name for p in ROOT.glob("*.hpp"))):
+                     *sorted(p.relative_to(ROOT) for folder in ("src/core", "src/native", "tests")
+                             for p in (ROOT / folder).iterdir() if p.suffix in (".hpp", ".cpp", ".py"))):
             src = ROOT / name
             if src.is_symlink() or not src.is_file():
                 raise RuntimeError(f"Expected regular source file: {name}")
