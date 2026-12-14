@@ -82,18 +82,25 @@ struct Coast {
     }
     void marina(){
         // Suquamish waterfront and long public dock.
-        for(int x=8;x<280;x+=18+roll(15))house(x,shore,13+roll(7),8+roll(12));
+        for(int x=8;x<280;x+=18+roll(15)){
+            int width=13+roll(7);
+            house(x,shore,width,8+roll(12));
+        }
         pier(188,254,145);
         for(int x=190;x<326;x+=26){
             box(x,243,1,11,steel);
             box(x-1,242,3,2,lamp);
         }
         for(int x=673;x<1040;x+=33+roll(54)){
-            house(x,shore,14+roll(8),9+roll(12));
+            int width=14+roll(8);
+            house(x,shore,width,9+roll(12));
             pier(x+11,263,21);
         }
         // Slip, covered passenger ramp, ferry and moored sailboats.
-        for(int x=1046;x<1280;x+=16+roll(9))house(x,shore,14+roll(9),13+roll(15));
+        for(int x=1046;x<1280;x+=16+roll(9)){
+            int width=14+roll(9);
+            house(x,shore,width,13+roll(15));
+        }
         pier(1024,259,248);
         for(int x=1018;x<1145;x+=12+roll(12)){
             int h=14+roll(24);
@@ -167,7 +174,10 @@ struct Coast {
                 box(x,y,gap,1,base);
                 x+=gap;
             }
-            for(int j=0;j<14;++j)box(roll(join),y,4+roll(19),1,lake::mix(base,0xff976c,.13));
+            for(int j=0;j<14;++j){
+                int x=roll(join);
+                box(x,y,4+roll(19),1,lake::mix(base,0xff976c,.13));
+            }
         }
     }
 };

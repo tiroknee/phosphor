@@ -226,7 +226,9 @@ struct Frame {
             for(int i=0;i<w*2;i++){
                 int u=roll(w*2)-w;
                 int v=roll(10)-int(9*(1.-double(u*u)/(w*w)));
-                box(x+u,y+v,roll(7)+2,roll(5)+2,1,bg);
+                // Draw random values in a fixed order across GCC and Clang.
+                int width=roll(7)+2;
+                box(x+u,y+v,width,roll(5)+2,1,bg);
                 if(i%7==0)box(x+u,y+v,2,1,.6,0x216651);
             }
         };
@@ -356,7 +358,10 @@ struct Frame {
         for(int x=0;x<124;x+=6)block(x,251+roll(9),6,19,bg);
 
         // Pier lights and the Great Wheel.
-        for(int x=0;x<W;x+=6)box(x,262+roll(3),3,2,.4+roll(6)*.1,cityLight);
+        for(int x=0;x<W;x+=6){
+            int y=262+roll(3);
+            box(x,y,3,2,.4+roll(6)*.1,cityLight);
+        }
         auto paint=[&](double x,double y,int w,int h,double a,Color c){box(x,y,w,h,a,c);};
         if(!moving)wheel(paint,0,steel,cityLight);
         for(int i=0;i<128;i++)box(365+cos(i*.04909)*18,242+sin(i*.04909)*18,2,2,.85,ink);
@@ -373,13 +378,25 @@ struct Frame {
                 box(x,y,len,1,(.26+roll(6)*.1)*(1-d*.007),reflected);
                 x+=len+roll(4);
             }
-            for(int i=0;i<5;i++)box(roll(W),y,3+roll(20),1,.13+roll(20)*.01,haze);
-            if(y%3)box(sun.x+roll(41)-25,y,4+roll(19),1,sunlight*.7,sun.tint);
+            for(int i=0;i<5;i++){
+                int x=roll(W),width=3+roll(20);
+                box(x,y,width,1,.13+roll(20)*.01,haze);
+            }
+            if(y%3){
+                auto x=sun.x+roll(41)-25;
+                box(x,y,4+roll(19),1,sunlight*.7,sun.tint);
+            }
         }
         if(!moving){
-            for(int i=0;i<12;i++)box(93+roll(90),309+roll(5),18+roll(35),1,.48,haze);
+            for(int i=0;i<12;i++){
+                int x=93+roll(90),y=309+roll(5);
+                box(x,y,18+roll(35),1,.48,haze);
+            }
             ferry(paint,light,steel,glass);
-            for(int i=0;i<12;i++)box(187+roll(81),311+roll(7),6+roll(16),1,.55,bg);
+            for(int i=0;i<12;i++){
+                int x=187+roll(81),y=311+roll(7);
+                box(x,y,6+roll(16),1,.55,bg);
+            }
         }
     }
 
