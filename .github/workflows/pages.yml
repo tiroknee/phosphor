@@ -1,0 +1,76 @@
+name: Build, test and publish PHOSPHOR
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Serialize main builds so an older build cannot finish after a newer release.
+concurrency:
+  group: phosphor-pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run native and Python tests
+        run: make test
+
+      - name: Install Emscripten and compare native and WebAssembly frames
+        env:
+          EMSDK_VERSION: 4.0.15
+          EMSDK_COMMIT: 389a68bc35dcff7ebae4614e1615099dafda00d1
+        run: |
+          sdk="$RUNNER_TEMP/emsdk"
+          git init -q "$sdk"
+          git -C "$sdk" fetch --depth=1 https://github.com/emscripten-core/emsdk.git "$EMSDK_COMMIT"
+          git -C "$sdk" checkout -q --detach FETCH_HEAD
+          "$sdk/emsdk" install "$EMSDK_VERSION"
+          "$sdk/emsdk" activate "$EMSDK_VERSION"
+          source "$sdk/emsdk_env.sh"
+          make test-web-controller
+          make web
+
+      - name: Test the generated clock in Chromium and WebKit
+        run: |
+          npm install --prefix build/browser --no-audit --no-fund playwright@1.58.2
+          build/browser/node_modules/.bin/playwright install --with-deps chromium webkit
+          NODE_PATH="$PWD/build/browser/node_modules" node web/test.cjs
+
+      - name: Package the tested offline clock
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          cp docs/index.html build/PHOSPHOR.html
+          zip -j docs/PHOSPHOR.zip build/PHOSPHOR.html
+          unzip -p docs/PHOSPHOR.zip PHOSPHOR.html | cmp docs/index.html -
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: docs
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Publish the tested build
+        id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

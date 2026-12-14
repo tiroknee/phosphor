@@ -1,10 +1,10 @@
-# PHOSPHOR
+# PHOSPHOR CLOCK
 
-**[Try it now](https://tiroknee.github.io/phosphor/)** · [Download for Mac or Windows](https://github.com/tiroknee/phosphor/raw/refs/heads/main/docs/index.html) · [MIT License](LICENSE)
+**[Try it now](https://tiroknee.github.io/phosphor/)** · [Download for Mac or Windows (ZIP)](https://tiroknee.github.io/phosphor/PHOSPHOR.zip) · [MIT License](LICENSE)
 
 A Raspberry Pi clock and picture frame with the green glow of an early home computer. Watch a ferry cross Puget Sound, check the forecast or press **Space** to see what’s on today.
 
-To use the clock offline, choose **Download offline clock** in the [browser preview](https://tiroknee.github.io/phosphor/), then double-click the downloaded HTML file. No installation is needed.
+To use the clock offline, unzip the download and open `PHOSPHOR.html`. You can also choose **Download offline clock** in the [browser preview](https://tiroknee.github.io/phosphor/) to save the HTML file directly. No installation is needed.
 
 Press **Space** or click **Menu** to explore Weather, Today, Settings and About. Choose **Sound Rescue** or type **RESCUE** and press **Enter**. Pick **1** for Free Play or **2** for Arcade, then press **Enter**. Hold **W** to lift off, **A** to fly west and **Space** to lower the basket. [See all flight controls](#sound-rescue-playtest).
 
@@ -269,7 +269,7 @@ The native and browser builds share one [application controller](src/core/contro
 | [lab](lab/) | Disposable Pi 3B emulator and experiments |
 | [docs](docs/) | Published clock, screenshots and concept art |
 
-Keep behavior shared by both hosts in the controller or the relevant core module. Keep device operations and browser APIs in the host adapters. Python helpers, installer and service units remain at the root so existing launch commands and release paths stay valid. Build outputs go in ignored `build/`, except for the generated Pages file `docs/index.html`.
+Keep behavior shared by both hosts in the controller or the relevant core module. Keep device operations and browser APIs in the host adapters. Python helpers, installer and service units remain at the root so existing launch commands and release paths stay valid. Build outputs in `build/` and the generated Pages files `docs/index.html` and `docs/PHOSPHOR.zip` are ignored by Git.
 
 ## Tests
 
@@ -287,4 +287,8 @@ With Emscripten 4.0.15 activated, run `make test-web-controller` to run shared a
 
 With Playwright and its Chromium and WebKit browsers installed, run `node web/test.cjs` to exercise the offline file, or pass a URL to test a hosted build.
 
-GitHub Pages serves the `docs/` folder from `main`.
+### Automatic publishing
+
+[GitHub Actions](https://github.com/tiroknee/phosphor/actions/workflows/pages.yml) runs the native and Python tests, checks native and WebAssembly parity, builds the clock and exercises it in Chromium and WebKit on pull requests and pushes to `main`. The optional Python photo and calendar environments are only tested when installed.
+
+After all checks pass on `main`, the workflow publishes `docs/` to GitHub Pages with the freshly built clock and a ZIP of that same HTML file. A failed check leaves the previous site live. Commit source changes only. To rebuild without a new commit, choose **Run workflow** on `main`.

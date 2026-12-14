@@ -9,3 +9,5 @@
 *.ics
 /agenda
 __pycache__/
+/docs/index.html
+/docs/PHOSPHOR.zip
