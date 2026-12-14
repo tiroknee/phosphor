@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<!-- LICENSE -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PHOSPHOR · Clock preview</title>
+<style>
+:root{color-scheme:dark;background:#07110f;color:#b1c9bf;font:15px ui-monospace,monospace}
+body{margin:0;min-height:100svh;display:grid;place-items:center}
+main{width:min(94vw,1100px,max(540px, calc((100svh - 250px) * 16 / 9)));padding:24px 0}
+header,footer,form{display:flex;align-items:center;flex-wrap:wrap;gap:14px}
+header,footer{justify-content:space-between}
+h1{font-size:20px;letter-spacing:.22em;color:#91ffb1;margin:0}
+canvas{display:block;width:100%;height:auto;background:#020c09;image-rendering:pixelated;box-shadow:0 0 0 1px #294038,0 8px 40px #0006;margin:20px 0}
+canvas:fullscreen{object-fit:contain;background:black}
+label,output{font-size:12px;text-transform:uppercase;letter-spacing:.1em}
+label{flex:1}
+button,select{font:15px ui-monospace,monospace;border:1px solid #375349;border-radius:5px;background:#10221d;color:#daede4;padding:10px;cursor:pointer}
+select{display:block;width:100%;margin-top:6px}
+button:hover,select:hover{border-color:#91ffb1}
+footer{margin-top:20px;font-size:13px}
+a,output{color:#91ffb1}
+@media(max-width:650px){label{flex-basis:40%}main{width:92vw}}
+</style>
+<main>
+<header><h1>PHOSPHOR</h1><output>Loading…</output></header>
+<canvas width="640" height="360" aria-label="Landscape clock"></canvas>
+<form autocomplete="off">
+<label>Landscape<select id="scene"><option>Lake</option><option>Canyon</option><option selected>Seattle</option></select></label>
+<label>Time<select id="time"><option>Local time</option><option>Dawn</option><option>Morning</option><option>Noon</option><option>Afternoon</option><option>Dusk</option><option>Night</option></select></label>
+<label>Sample sky<select id="sky"><option>Clear</option><option>Clouds</option><option>Rain</option><option>Snow</option><option>Storm</option><option>Fog</option></select></label>
+<label>Format<select id="format"><option>12 hour</option><option>24 hour</option></select></label>
+</form>
+<footer>
+<button id="motion">Pause motion</button>
+<a href="index.html" download="PHOSPHOR.html" hidden>Download offline clock</a>
+<button id="full">Full screen</button>
+</footer>
+</main>
+<script>
+/* CLOCK */
+</script>
+<script>
+const find = selector => document.querySelector(selector);
+const canvas = find('canvas'), statusLine = find('output');
+const motion = find('#motion'), full = find('#full');
+find('a').hidden = location.protocol === 'file:';
+full.hidden = !document.fullscreenEnabled;
+full.onclick = () => canvas.requestFullscreen();
+
+Phosphor().then(clock => {
+  const context = canvas.getContext('2d');
+  const image = context.createImageData(canvas.width, canvas.height);
+  const start = clock._pixels();
+  const data = clock.HEAPU8.subarray(start, start + image.data.length);
+  const controls = [...document.querySelectorAll('select')];
+  let moving = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let elapsed = 0, last = performance.now(), timer;
+
+  function draw(changed = false) {
+    clearTimeout(timer);
+    if (document.hidden) return;
+    const now = performance.now();
+    if (moving) elapsed += (now - last) / 1000;
+    last = now;
+    const args = controls.map(control => control.selectedIndex);
+    const delay = clock._render(...args, elapsed, moving, changed);
+    image.data.set(data);
+    context.putImageData(image, 0, 0);
+    motion.textContent = moving ? 'Pause motion' : 'Resume motion';
+    statusLine.textContent = args[1] ? 'Time preview' : '● Local time';
+    timer = setTimeout(draw, moving ? delay : 60000 - Date.now() % 60000);
+  }
+
+  motion.onclick = () => {
+    moving = !moving;
+    last = performance.now();
+    draw(true);
+  };
+  find('form').onchange = () => draw(true);
+  document.onvisibilitychange = () => {
+    last = performance.now();
+    draw(true);
+  };
+  draw(true);
+}).catch(error => {
+  statusLine.textContent = 'Clock unavailable. Check WebAssembly support.';
+  console.error(error);
+});
+</script>
+</html>

@@ -55,3 +55,12 @@ lab-setup:
 
 test-pi3:
 	python3 -B lab/pi3.py test
+
+# Standalone browser clock. Emscripten 4.0.15, no SDL or server required.
+.PHONY: web
+web:
+	mkdir -p build
+	em++ -std=c++17 -Oz web/clock.cpp --no-entry -sSINGLE_FILE -sMODULARIZE \
+		-sEXPORT_NAME=Phosphor -sENVIRONMENT=web -sEXPORTED_RUNTIME_METHODS=HEAPU8 \
+		-o build/clock.js
+	python3 -c 'from pathlib import Path; Path("docs/index.html").write_text(Path("web/shell.html").read_text().replace("<!-- LICENSE -->", "<!--\n" + Path("LICENSE").read_text() + "-->").replace("/* CLOCK */", Path("build/clock.js").read_text()))'

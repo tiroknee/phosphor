@@ -1,6 +1,12 @@
 # PHOSPHOR
 
+**[Try it now](https://tiroknee.github.io/phosphor/)** · [Download for Mac or Windows](https://github.com/tiroknee/phosphor/raw/refs/heads/main/docs/index.html) · [MIT License](LICENSE)
+
 A Raspberry Pi clock and picture frame with the green glow of an early home computer. Watch a ferry cross Puget Sound, check the forecast or press **Space** to see what’s on today.
+
+To use the clock offline, choose **Download offline clock** in the [browser preview](https://tiroknee.github.io/phosphor/), then double-click the downloaded HTML file. No installation is needed.
+
+The preview uses the same landscape renderer as the Pi. Try **Seattle** at **Dusk** with **Rain**, then choose **Local time** and **Full screen** to leave the clock running. Weather is simulated. The Pi menus, calendar, photos and motion sensor are outside this preview.
 
 ![Seattle at dusk with the Space Needle, Mount Rainier and a ferry on Puget Sound](docs/previews/seattle.png)
 
@@ -257,3 +263,9 @@ From the source checkout, run `make test` with a C++17 compiler, Make and Python
 On macOS, `make previews` runs the renderer tests and exports the five sample screens to `docs/previews/` using `sips`. It uses fixture data and requires no live accounts.
 
 See [the project plan](PROJECT.md) for options, hardware checks and the [follow-up backlog](PROJECT.md#follow-up-backlog).
+
+### Rebuild the browser clock
+
+With Emscripten 4.0.15 activated, run `make web` and open `docs/index.html`. The file embeds the WebAssembly renderer and needs no server. Edit `web/clock.cpp` and `web/shell.html`, then regenerate the HTML after changes to the preview or shared renderer.
+
+GitHub Pages serves the `docs/` folder from `main`.
