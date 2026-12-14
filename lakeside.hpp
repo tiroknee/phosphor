@@ -116,6 +116,7 @@ enum Key { Left=256,Right,Up,Down,Enter,Escape,Erase,Tab };
 
 struct UI {
     rescue::Game game;
+    rescue::HighScores scores;
     meteo::Report report;
     Agenda agenda;
     std::vector<lake::Color> photo;
@@ -152,7 +153,7 @@ struct UI {
         home();
         return true;
     }
-    // Only preference edits require a disk write.
+    // Return true when the caller should save clock preferences.
     bool press(int k,uint64_t now){
         lastKey=now;
         if(page==Lake){
@@ -166,7 +167,22 @@ struct UI {
         if(page==Rescue){
             using rescue::Mode;
             using rescue::Stage;
-            if(game.stage==Stage::Select){
+            if(game.showScores){
+                if(game.stage==Stage::Over&&k==Enter)game.start(game.mode);
+                else if(game.stage==Stage::Over&&k=='M')game.start(game.mode,true);
+                else if(k==Escape||k==Tab||k==Enter)game.showScores=false;
+            }else if(game.entering(scores)){
+                if(k>='A'&&k<='Z'&&game.initials.size()<3)game.initials+=char(k);
+                else if(k==Erase&&!game.initials.empty())game.initials.pop_back();
+                else if(k==Escape)game.entryDone=true;
+                else if(k==Enter&&game.initials.size()==3){
+                    game.scoreRank=scores.insert(game.initials,game.score);
+                    scores.saveFailed=!scores.save();
+                    game.entryDone=game.showScores=true;
+                }
+            }else if(k==Tab&&(game.stage==Stage::Select||game.stage==Stage::Over)){
+                game.showScores=true;
+            }else if(game.stage==Stage::Select){
                 if(k==Escape)home();
                 else if(k==Enter)game.start(game.mode);
                 else if(k=='1')game.mode=Mode::Free;
@@ -596,7 +612,7 @@ struct Screen:lake::Frame {
         auto& p=ui.prefs;
         double hour=local.tm_hour+local.tm_min/60.;
         if(!preview&&!ui.report.city.empty())hour=ui.report.daylight(local).scene(local.tm_hour*60+local.tm_min);
-        if(ui.page==Rescue)rescue::draw(*this,ui.game);
+        if(ui.page==Rescue)rescue::draw(*this,ui.game,ui.scores);
         else if(ui.page==Lake){
             int scene=ui.scene(now);
             auto photo=scene==lake::Photos&&!ui.photo.empty()&&!preview&&!weatherPreview?&ui.photo:nullptr;

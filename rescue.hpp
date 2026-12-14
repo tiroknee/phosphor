@@ -1,5 +1,7 @@
 #pragma once
 #include "lake.hpp"
+#include <filesystem>
+#include <fstream>
 #include "living.hpp"
 #include "rescue_coast.hpp"
 
@@ -127,6 +129,48 @@ struct BirdTraffic {
     }
 };
 
+struct HighScores {
+    struct Entry {std::string name; int points=0;};
+    std::array<Entry,5> rows{};
+    std::filesystem::path file;
+    bool saveFailed=false;
+
+    int rank(int points)const{
+        for(int i=0;i<int(rows.size());++i)if(points>rows[i].points)return i;
+        return -1;
+    }
+    int insert(const std::string& name,int points){
+        int place=rank(points);
+        if(place<0||name.size()!=3||name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ")!=std::string::npos)return -1;
+        std::move_backward(rows.begin()+place,rows.end()-1,rows.end());
+        rows[place]={name,points};
+        return place;
+    }
+    void load(const std::filesystem::path& path){
+        file=path;
+        rows={};
+        saveFailed=false;
+        std::ifstream in(file);
+        std::string name;
+        int points;
+        while(in>>name>>points)insert(name,points);
+    }
+    bool save()const{
+        if(file.empty())return false;
+        std::error_code ec;
+        std::filesystem::create_directories(file.parent_path(),ec);
+        if(ec)return false;
+        auto temp=file;
+        temp+=".tmp";
+        std::ofstream out(temp);
+        for(const auto& row:rows)if(row.points)out<<row.name<<' '<<row.points<<'\n';
+        out.close();
+        if(!out)return false;
+        std::filesystem::rename(temp,file,ec);
+        return !ec;
+    }
+};
+
 struct Game {
     BirdTraffic birds;
     std::vector<Flock::Bird> birdHits;
@@ -139,6 +183,12 @@ struct Game {
     double exitDelay=0,grabbedAt=-1,boardedAt=-1;
     std::array<double,capacity> runners{}; // World x, zero for an unused slot.
     int aboard=0,saved=0,hook=-1;
+    // Each passenger keeps the same slot when they start running.
+    std::array<int,capacity> passengers{};
+    int score=0,lastAward=0,scoreRank=-1;
+    double awardAt=-10;
+    bool groupBonus=false,showScores=false,entryDone=false;
+    std::string initials;
     // Swimmers come first, including the pair beside the wreck.
     // Deck positions are relative to the center of each vessel.
     static constexpr int wreck=6990,raft=12,trawler=14,ferry=16;
@@ -147,7 +197,7 @@ struct Game {
         -11,11, -12,11, -77,-55,-33,-11,11,33,55,77
     };
     std::array<int,initial.size()> sites=initial;
-    std::array<bool,initial.size()> rescued{};
+    std::array<bool,initial.size()> rescued{},delivered{};
     std::array<Toss,initial.size()> tosses{};
     struct Survival {
         double remaining=-1, lostAt=-1, lostX=0;
@@ -240,6 +290,22 @@ struct Game {
     bool unloading()const{
         return landed&&(aboard||std::any_of(runners.begin(),runners.end(),[](double pos){return pos>0;}));
     }
+    void deliver(int i){
+        ++saved;
+        if(mode!=Mode::Arcade)return;
+        delivered[i]=true;
+        lastAward=100+std::max(0,int(std::ceil(survival[i].remaining)));
+        groupBonus=false;
+        for(int first:{1,raft,trawler,ferry}){
+            int end=incidentEnd(first);
+            if(i<first||i>=end)continue;
+            groupBonus=std::all_of(delivered.begin()+first,delivered.begin()+end,[](bool safe){return safe;});
+            if(groupBonus)lastAward+=250;
+            break;
+        }
+        score+=lastAward;
+        awardAt=time;
+    }
     void unload(double dt){
         exitDelay-=dt;
         if(aboard&&exitDelay<=0){
@@ -247,10 +313,11 @@ struct Game {
             exitDelay=.34;
         }
         auto base=nearest(x);
-        for(double& pos:runners){
+        for(int slot=0;slot<capacity;++slot){
+            double& pos=runners[slot];
             if(!pos)continue;
             pos+=base.exitDir*68*dt;
-            if((pos-base.door())*base.exitDir>=0){pos=0;++saved;}
+            if((pos-base.door())*base.exitDir>=0){pos=0;deliver(passengers[slot]);}
         }
         nextRound();
     }
@@ -259,6 +326,7 @@ struct Game {
         for(int i=0;i<int(sites.size());++i)if(!resolved(i))return;
         survival={};
         rescued.fill(false);
+        delivered.fill(false);
         sites=initial;
         tosses={};
         ferrySeen=-1;
@@ -275,6 +343,9 @@ struct Game {
     Impact impact=Impact::None;
     double crashTime=0;
     static constexpr double crashDuration=1.85, landingSpeed=80;
+    bool entering(const HighScores& scores)const{
+        return stage==Stage::Over&&mode==Mode::Arcade&&!entryDone&&scores.rank(score)>=0;
+    }
     bool active()const{return !paused&&(stage==Stage::Play||stage==Stage::Crash);}
     void start(Mode choice,bool select=false){
         *this=Game{};
@@ -506,7 +577,7 @@ struct Game {
             if(hook>=0){
                 rescued[hook]=true;
                 boardedAt=time;
-                ++aboard;
+                passengers[aboard++]=hook;
                 hook=-1;
             }
         }
@@ -962,10 +1033,27 @@ inline void selectMode(lake::Frame& f,Mode mode){
         f.text(i?"ONE CRASH OR 3 LOST ENDS YOUR SHIFT":
                  "PRACTICE FLIGHT AND RESCUES WITHOUT CRASHES",159,y+31,1,1,false,ink);
     }
-    f.text("W S SELECT    ENTER FLY    ESC CLOCK",320,254,1,1,true);
+    f.text("W S SELECT    ENTER FLY    TAB SCORES    ESC CLOCK",320,254,1,1,true);
 }
 
-inline void endShift(lake::Frame& f,const Game& g){
+inline void leaderboard(lake::Frame& f,const Game& g,const HighScores& scores){
+    panel(f);
+    f.text("HIGH SCORES",320,66,4,1,true);
+    for(int i=0;i<int(scores.rows.size());++i){
+        const auto& row=scores.rows[i];
+        int y=118+i*23;
+        auto ink=i==g.scoreRank?amber:mint;
+        f.text(std::to_string(i+1),159,y,2,1,false,ink);
+        f.text(row.points?row.name:"---",225,y,2,1,false,ink);
+        std::string value=row.points?std::to_string(row.points):"---";
+        f.text(value,481-12*int(value.size()),y,2,1,false,ink);
+        if(i==g.scoreRank)f.text(">",130,y,2,1,false,amber);
+    }
+    f.text(scores.saveFailed?"SAVE FAILED   SESSION ONLY      ESC BACK":
+           g.stage==Stage::Over?"ENTER RETRY    M MODES    ESC BACK":"TAB OR ESC BACK",320,254,1,1,true);
+}
+
+inline void endShift(lake::Frame& f,const Game& g,const HighScores& scores){
     panel(f);
     f.text("SHIFT OVER",320,66,4,1,true);
     const char* cause=g.lost==Game::lossLimit?"3 SURVIVORS LOST":g.impact==Impact::Bird?"BIRD STRIKE":
@@ -974,14 +1062,20 @@ inline void endShift(lake::Frame& f,const Game& g){
         g.impact==Impact::Bridge?"BRIDGE STRIKE":
         g.impact==Impact::Wall?"ROOFTOP COLLISION":"HARD LANDING";
     f.text(cause,320,125,2,1,true,amber);
-    f.text("SAVED "+std::to_string(g.saved)+"  LOST "+std::to_string(g.lost),320,161,3,1,true);
+    f.text("SAVED "+std::to_string(g.saved)+"  LOST "+std::to_string(g.lost),320,151,2,1,true);
+    f.text("SCORE "+std::to_string(g.score),320,177,3,1,true);
+    if(g.entering(scores)){
+        f.text("HIGH SCORE   "+g.initials+std::string(3-g.initials.size(),'-'),320,211,2,1,true,amber);
+        f.text("TYPE INITIALS    BACKSPACE EDIT    ENTER SAVE    ESC SKIP",320,254,1,1,true);
+        return;
+    }
     f.text(g.lost==Game::lossLimit?"GET THEM IN THE BASKET TO STOP THE TIMER":
            g.impact==Impact::Bird?"CHANGE ALTITUDE TO PASS THE FLOCK":
            g.impact==Impact::Landing?"TAP S AND LET THE HELICOPTER SETTLE":
            g.impact==Impact::Wall?"RETRACT THE BASKET AND CENTER OVER H":
            g.impact==Impact::Bridge?"CLEAR THE TRUSS OR FLY BELOW THE ROAD":
            "KEEP THE AIRCRAFT CLEAR AND LOWER THE BASKET",320,209,1,1,true);
-    f.text("ENTER RETRY    M MODES    ESC CLOCK",320,254,1,1,true);
+    f.text("ENTER RETRY    M MODES    TAB SCORES    ESC CLOCK",320,254,1,1,true);
 }
 
 inline void crashEffect(lake::Frame& f,const Game& g,int x,int y){
@@ -1067,7 +1161,7 @@ inline void drawBirds(lake::Frame& f,const Flock& flock,int cam){
     }
 }
 
-inline void draw(lake::Frame& f,const Game& g){
+inline void draw(lake::Frame& f,const Game& g,const HighScores& scores){
     static const auto background=panorama();
     int cam=g.camera();
     for(int y=0;y<360;++y)
@@ -1103,6 +1197,7 @@ inline void draw(lake::Frame& f,const Game& g){
         f.box(door-4,roof-24,9,3,1,white);
     }
 
+    if(g.showScores){leaderboard(f,g,scores);return;}
     if(g.stage==Stage::Select){selectMode(f,g.mode);return;}
     for(const auto& flock:g.birds.flocks)drawBirds(f,flock,cam);
     if(g.stage==Stage::Crash||g.stage==Stage::Over){
@@ -1111,7 +1206,7 @@ inline void draw(lake::Frame& f,const Game& g){
             crashEffect(f,g,int(round(g.x))-cam,int(round(g.y)));
             if(g.impact==Impact::Bird)feathers(f,g,cam);
         }
-        else endShift(f,g);
+        else endShift(f,g,scores);
         return;
     }
     double pitch=g.pitch();
@@ -1212,6 +1307,11 @@ inline void draw(lake::Frame& f,const Game& g){
     auto base=nearest(g.x);
     if(g.mode==Mode::Arcade){
         f.text("ARCADE   LOST "+std::to_string(g.lost)+"/3",14,42,1,1,false,amber);
+        f.text("SCORE "+std::to_string(g.score),14,56,2,1,false,mint);
+        if(g.time-g.awardAt<1.8){
+            f.text(std::to_string(g.lastAward)+" PTS",320,80,2,1,true,amber);
+            if(g.groupBonus)f.text("INCLUDES 250 GROUP BONUS",320,101,1,1,true,amber);
+        }
         int right=626;
         for(int first=0;first<int(g.sites.size());first=Game::incidentEnd(first)){
             int soonest=-1;

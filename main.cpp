@@ -95,6 +95,7 @@ void run(Options o){
     lakeside::AgendaWorker calendar;
     lakeside::PhotoWorker photos;
     auto file=lakeside::preferences();
+    if(!file.empty())ui.scores.load(file.parent_path()/"rescue-scores");
     if(ui.prefs.load(file))SDL_Log("Preferences loaded");
     else SDL_Log("Using default preferences");
     effects::Layer animation;

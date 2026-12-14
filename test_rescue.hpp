@@ -659,4 +659,74 @@ inline void testRescue(){
     g.idle=0;
     fly(0,2400);
     assert(g.lost==0&&g.survival[1].remaining<0);
+
+    // A real pickup locks the displayed seconds, but pays only at the door.
+    approach(Game::initial[0],230);
+    fly(' ',72);
+    assert(g.hook==0);
+    int seconds=int(std::ceil(g.survival[0].remaining));
+    fly(0,75);
+    assert(g.aboard==1&&g.score==0);
+    g.landed=true;
+    g.x=rescue::home;
+    fly(0,45);
+    assert(g.score==0&&g.unloading());
+    fly(0,50);
+    assert(g.score==100+seconds&&g.saved==1);
+    shot("points");
+
+    // The ferry bonus waits for the last runner, even across flights.
+    g.start(Mode::Arcade);
+    for(int i=Game::ferry;i<24;++i){
+        g.survival[i].remaining=12.2;
+        g.passengers[g.aboard++]=i;
+        g.rescued[i]=true;
+        if(g.aboard==6)fly(0,240);
+    }
+    assert(g.score==6*113&&!g.groupBonus);
+    fly(0,92);
+    assert(g.score==7*113&&!g.groupBonus);
+    fly(0,25);
+    assert(g.score==8*113+250&&g.groupBonus);
+    shot("group");
+    g.crash(Impact::Water);
+    fly(0,120);
+    assert(g.entering(ui.scores));
+    auto path=fs::path("build/rescue-test-scores");
+    ui.scores.file=path;
+    for(char c:std::string("MAX"))ui.press(c,0);
+    ui.press(Erase,0);
+    ui.press(Enter,0);
+    assert(g.initials=="MA"&&!g.showScores);
+    shot("initials");
+    ui.press('C',0);
+    ui.press(Enter,0);
+    assert(g.showScores&&!ui.scores.saveFailed);
+    rescue::HighScores reloaded;
+    reloaded.load(path);
+    assert(reloaded.rows[0].name=="MAC"&&reloaded.rows[0].points==g.score);
+    assert(reloaded.insert("BAD!",10000)==-1&&reloaded.rank(0)==-1);
+    for(int pts:{800,1300,200,900,100})reloaded.insert("ABC",pts);
+    assert(reloaded.rows[4].points==200&&reloaded.rank(200)==-1);
+    assert(reloaded.rank(900)==3);
+    shot("scores");
+    ui.press(Escape,0);
+    assert(!g.showScores&&!g.entering(ui.scores));
+    ui.press(Tab,0);
+    ui.press(Enter,0);
+    assert(g.score==0&&g.active()&&ui.scores.rows[0].points==1154);
+    g.deliver(1);
+    g.crash(Impact::Bird);
+    fly(0,120);
+    ui.press(Escape,0);
+    assert(!g.entering(ui.scores)&&ui.scores.rows[1].points==0);
+    ui.press('M',0);
+    ui.press(Tab,0);
+    assert(g.showScores&&g.stage==Stage::Select);
+    ui.press(Escape,0);
+    ui.press('1',0);
+    ui.press(Enter,0);
+    g.deliver(1);
+    g.deliver(2);
+    assert(g.saved==2&&g.score==0&&!g.groupBonus);
 }

@@ -83,6 +83,10 @@ Run `make calendar` once on the display computer to install the optional Python 
 
 In Google Calendar on a computer, open **Settings → Settings for my calendars → your calendar → Integrate calendar**. Copy the [Secret address in iCal format](https://support.google.com/calendar/answer/37648?hl=en). Keep it private. Anyone with this address can read the calendar. Some managed accounts disable this option.
 
+**Arcade scoring** awards 100 points per person who reaches shelter, plus one point per second showing on their timer when caught. Untimed pickups earn the base points. Deliver everyone from a wreck, raft, fishing boat or ferry for another 250 points, even across multiple trips. Your score carries over between rounds.
+
+Press **Tab** on mode selection or the shift summary to see the local top five. When you qualify, type three letters, use **Backspace** to edit, then **Enter** to save or **Esc** to skip. Scores live beside the clock settings in `rescue-scores`. Earlier entries win ties.
+
 From the project folder on the display computer, run the following and paste the address at the hidden prompt.
 
 ```sh
