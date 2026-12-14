@@ -2,7 +2,7 @@
 
 ## 1.0.0-rc.2 · Sound Rescue
 
-- Type **RESCUE** and press **Enter** at the clock or in the Space menu to play [Sound Rescue](README.md#sound-rescue-playtest). Fly across Puget Sound, hoist survivors and bring them to safety through changing weather and night shifts.
+- Type **RESCUE** and press **Enter** at the clock or in the Space menu to play [Sound Rescue](docs/sound-rescue.md). Fly across Puget Sound, hoist survivors and bring them to safety through changing weather and night shifts.
 - Shake and clear incorrect clock commands without revealing the shortcut.
 - Add an offline Raspberry Pi 3B test lab for ARM64 builds and headless checks.
 
@@ -14,7 +14,7 @@
 - Build a private copy of PHOSPHOR with `python3 install.py`. The installer checks the heartbeat and health sampler and supports recovery after interruption.
 - Migrate from 0.x and restore the old service if setup fails. After a successful upgrade, rollback supports one previous published release starting with 1.0.0.
 - Remove an installer-managed copy without deleting the album, calendar, settings or health history.
-- Add [sample screens](README.md), keyboard controls, privacy notes and troubleshooting steps.
+- Add [sample screens](docs/clock.md#sample-screens), keyboard controls, privacy notes and troubleshooting steps.
 
 The installer has passed local simulations. [Release checks](PROJECT.md#release-checklist) on the Pi remain open.
 

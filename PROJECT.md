@@ -4,7 +4,7 @@ A landscape picture frame beside an Apple II doubles as a keyboard-driven comput
 
 ## Lake clock
 
-PHOSPHOR 1.0 RC2 uses a [systemd user service](README.md#standalone-pi) on the Pi. The console remains available for maintenance. Press Space at the clock to open [Lakeside](#lakeside-10-rc2).
+PHOSPHOR 1.0 RC2 uses a [systemd user service](docs/raspberry-pi.md#standalone-pi) on the Pi. The console remains available for maintenance. Press Space at the clock to open [Lakeside](#lakeside-10-rc2).
 
 The sun rises gold over the left ridge, passes above the clock near solar noon and sets orange on the right. The reflection follows its horizontal position. The sun follows a smooth parabolic arc behind the clock digits. Live time follows the configured daylight interval. Keys 1–6 keep fixed reference scenes. At night, only stars light the sky. The default sky is moonless. The optional moon has no reflection.
 
@@ -88,7 +88,7 @@ Tab opens the clock key reference. Tab, Enter or Escape returns to the menu. Arr
 
 ## Today
 
-[Connect one Google Calendar](README.md#google-calendar) with a private, read-only iCal address. The Pi fetches the feed in a separate process every ten minutes and retries failures after five minutes. The feed must fit in 8 MiB. Press R to request an immediate refresh. Repeated requests during a sync share the same update. The footer shows SYNCING, JUST SYNCED or the age of the last successful sync. A failed refresh keeps the last good agenda and shows its age. Dates outside the stored range are labeled separately from empty days.
+[Connect one Google Calendar](docs/raspberry-pi.md#google-calendar) with a private, read-only iCal address. The Pi fetches the feed in a separate process every ten minutes and retries failures after five minutes. The feed must fit in 8 MiB. Press R to request an immediate refresh. Repeated requests during a sync share the same update. The footer shows SYNCING, JUST SYNCED or the age of the last successful sync. A failed refresh keeps the last good agenda and shows its age. Dates outside the stored range are labeled separately from empty days.
 
 The helper expands recurring appointments from seven days ago through 31 days ahead. Timed events use the clock zone. Events with no explicit time zone keep their wall-clock time in that zone. All-day dates stay on their calendar day. Overnight entries show CONTINUED on subsequent days. Three rows fit at once. The visible range appears under the appointments on busy days. NEXT marks the earliest upcoming timed appointment. Finished appointments dim at their end time. All-day events stay bright until the day ends.
 
@@ -143,7 +143,7 @@ The three pixel scenes share the day and night cycle, clock, live weather and op
 
 The moon uses an offline approximation of lunar elongation. It shows a waxing or waning disk at a fixed position at night. Its placement is decorative and does not track local moonrise or altitude. The four December 2026 test instants come from the [US Naval Observatory phase table](https://aa.usno.navy.mil/api/moon/phases/year?year=2026).
 
-[Photo setup](README.md#local-photos) is optional. The helper opens only nonhidden JPEG and PNG files up to 50 megapixels in the album, skipping symlinks. The SDL worker receives a single 640×360 RGB image over a pipe. No filenames, photo cache or metadata go into the repository. The image remains in memory until replacement or a scene change. Time and weather previews temporarily show the landscape. Photos keep the clock, temperature and optional appointment, with a dark gradient behind the text. Sky animation pauses on photos.
+[Photo setup](docs/raspberry-pi.md#local-photos) is optional. The helper opens only nonhidden JPEG and PNG files up to 50 megapixels in the album, skipping symlinks. The SDL worker receives a single 640×360 RGB image over a pipe. No filenames, photo cache or metadata go into the repository. The image remains in memory until replacement or a scene change. Time and weather previews temporarily show the landscape. Photos keep the clock, temperature and optional appointment, with a dark gradient behind the text. Sky animation pauses on photos.
 
 Night Limit follows local time, independently of previews. It can only lower brightness. The start hour is inclusive and the end hour exclusive. Equal hours disable the cap. Motion dimming scales the result further and HDMI sleep still takes priority. Menus retain their normal brightness.
 
@@ -201,7 +201,7 @@ The goal for 1.0 is a frame that reads clearly across the room, rewards a closer
 
 ### 0.9 — Unattended operation
 
-[Monitoring](README.md#stability-monitoring) records five-minute health samples and daily reports on the Pi. An isolated Pi instance using the SDL dummy display recovered from a simulated freeze (six-second test watchdog) and a forced process kill. Production uses 30 seconds. Check physical wakes and keyboard responsiveness separately. Keep intentional interruption tests outside the continuous week.
+[Monitoring](docs/raspberry-pi.md#stability-monitoring) records five-minute health samples and daily reports on the Pi. An isolated Pi instance using the SDL dummy display recovered from a simulated freeze (six-second test watchdog) and a forced process kill. Production uses 30 seconds. Check physical wakes and keyboard responsiveness separately. Keep intentional interruption tests outside the continuous week.
 
 - Freeze features and run the Pi for a full week. Record crashes, memory growth, input lag and missed wakes.
 - Test cold power-up with and without Wi-Fi, clock correction after reconnect, stale data and recovery. Check an empty photo folder and an unreadable image.
@@ -211,13 +211,13 @@ The goal for 1.0 is a frame that reads clearly across the room, rewards a closer
 
 ### 1.0 — Release
 
-The [Pi installer](README.md#quick-install-on-raspberry-pi) is under development. Local tests simulate package installation, compilation, systemd and heartbeats using temporary home directories and real service templates. Keep the endurance Pi unchanged during the trial.
+The [Pi installer](docs/raspberry-pi.md#quick-install-on-raspberry-pi) is under development. Local tests simulate package installation, compilation, systemd and heartbeats using temporary home directories and real service templates. Keep the endurance Pi unchanged during the trial.
 
 #### Release checklist
 
-- [x] Prepare the [keyboard guide](README.md#keyboard), [privacy notes](README.md#privacy), [troubleshooting guide](README.md#troubleshooting), [rollback steps](README.md#upgrade-rollback-and-removal) and [changelog](CHANGELOG.md).
+- [x] Prepare the [keyboard guide](docs/clock.md#keyboard), [privacy notes](docs/raspberry-pi.md#privacy), [troubleshooting guide](docs/raspberry-pi.md#troubleshooting), [rollback steps](docs/raspberry-pi.md#upgrade-rollback-and-removal) and [changelog](CHANGELOG.md).
 - [x] Review all three landscapes, Weather and Today using sample data. Regenerate the screenshots with `make previews` on macOS.
-- [ ] Review seven days of [health reports](README.md#stability-monitoring). Record sampling gaps, service exits, watchdog resets, wake errors and memory trends within each run. Investigate failures before release.
+- [ ] Review seven days of [health reports](docs/raspberry-pi.md#stability-monitoring). Record sampling gaps, service exits, watchdog resets, wake errors and memory trends within each run. Investigate failures before release.
 - [ ] On a spare or backed-up Pi image, install as the display user on Raspberry Pi OS Lite 64-bit Trixie. Verify the screen, heartbeat and five-minute sampler. Reboot and confirm startup without login.
 - [ ] Upgrade a stock 0.6 installation from a separate checkout. Verify the saved scene, units, calendar connection, location and photos with sample data. Verify failed setup restores the old service and successful setup blocks rollback to 0.x.
 - [ ] Reinstall 1.0, verify there is no rollback target, then uninstall. Check that the units are gone and private data remains.
