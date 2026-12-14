@@ -84,7 +84,7 @@ void run(Options o){
     SDL_HideCursor();
     int keyboards=0;
     SDL_free(SDL_GetKeyboards(&keyboards));
-    SDL_Log("PHOSPHOR 0.9 driver=%s renderer=%s keyboards=%d",driver,SDL_GetRendererName(r),keyboards);
+    SDL_Log("PHOSPHOR 1.0.0-rc.2 driver=%s renderer=%s keyboards=%d",driver,SDL_GetRendererName(r),keyboards);
     DisplayPower power(win);
     Motion sensor(o.simulate?-1:o.pin,o.low);
     Wake wake;
@@ -107,10 +107,8 @@ void run(Options o){
     bool dirty=true,dim=false,blink=false,quit=false;
     SDL_Event e{};
     health::Watchdog watchdog;
-    health::record("ready");
     while(!quit){
         auto now=SDL_GetTicks()-start;
-        watchdog.tick(now);
         if(now-lastTick>1000)health::record("slow_loop",now-lastTick);
         if(!dim&&ui.page==lakeside::Lake&&!o.grid)activeMs+=now-lastTick;
         if(ui.page==lakeside::Rescue&&ui.game.active()){
@@ -144,9 +142,11 @@ void run(Options o){
                 quit=true;
                 break;
             }
-            if(dim)continue;
-            if(ui.page==lakeside::Lake){
-                if(code==SDLK_ESCAPE)continue;
+            // Keep the first letter if typing RESCUE wakes the clock.
+            if(dim&&code!=SDLK_R&&ui.input.empty())continue;
+            if(ui.page==lakeside::Lake&&!ui.clockTyping()){
+                if(code==SDLK_ESCAPE&&ui.input.empty())continue;
+                if(code>=SDLK_A&&code<=SDLK_Z&&code!=SDLK_G)o.grid=false;
                 if(code==SDLK_G)o.grid=!o.grid;
                 if(code==SDLK_A)demoUntil=activeMs+21000;
                 if(code==SDLK_0||code==SDLK_SPACE)demoUntil=0;
@@ -179,6 +179,10 @@ void run(Options o){
                 ui.saveFailed=!ui.prefs.save(file);
                 if(ui.saveFailed)SDL_Log("Could not save preferences");
             }
+            if(ui.page==lakeside::Rescue&&action==lakeside::Enter){
+                o.preview=o.sky=0;
+                demoUntil=0;
+            }
             lastMinute=-1;
             dirty=true;
         }
@@ -187,7 +191,7 @@ void run(Options o){
         if(calendar.poll(ui,now))lastMinute=-1;
         if(ui.expire(now)){
             lastMinute=-1;
-            SDL_Log("Idle return to Lake");
+            if(!ui.shake)SDL_Log("Idle return to clock");
         }
         Signal state=!ui.prefs[lakeside::MotionOn]?Signal::missing:
                      o.simulate?Signal::idle:sensor.read();
@@ -210,6 +214,7 @@ void run(Options o){
         if(power.sleep(standby)){
             if(!standby)throw std::runtime_error("Could not wake HDMI");
             lastMinute=-1;
+            watchdog.tick(now);
             SDL_Delay(100);
             continue;
         }
@@ -256,7 +261,7 @@ void run(Options o){
             nextFrame=now+interval;
             dirty=true;
         }
-        bool cursor=!dim&&!o.grid&&!ui.shortcuts&&ui.page<=lakeside::Menu&&now%1200<750;
+        bool cursor=!dim&&!o.grid&&!ui.shake&&!ui.shortcuts&&ui.page<=lakeside::Menu&&now%1200<750;
         if(cursor!=blink){blink=cursor;dirty=true;}
         if(dirty){
             int w,h;
@@ -272,7 +277,7 @@ void run(Options o){
                 check(SDL_SetTextureColorMod(tex,level,level,level));
                 check(SDL_RenderTexture(r,tex,nullptr,&dest));
                 if(blink){
-                    int x=ui.page==lakeside::Lake?44+frame.shift.x:54+12*int(ui.input.size());
+                    int x=(ui.page==lakeside::Lake?44+frame.shift.x:54)+12*int(ui.input.size());
                     int y=ui.page==lakeside::Lake?328+frame.shift.y:121;
                     SDL_FRect block{dest.x+x*scale,dest.y+y*scale,10*scale,14*scale};
                     auto color=lakeside::phosphor(ui.prefs[lakeside::Tone]);
@@ -286,12 +291,16 @@ void run(Options o){
             if(!logged){
                 auto mode=SDL_GetCurrentDisplayMode(display);
                 SDL_Log("Output %dx%d, display %.2f Hz, scene=%d, grid=%d",w,h,mode?mode->refresh_rate:0,o.preview,o.grid);
+                health::record("ready");
                 logged=true;
             }
             dirty=false;
         }
+        // Only signal progress after a complete pass through the display loop.
+        watchdog.tick(now);
         auto elapsed=SDL_GetTicks()-start;
         int delay=interval?int(std::min<uint64_t>(100,nextFrame>elapsed?nextFrame-elapsed:1)):100;
+        if(ui.shake)delay=std::min(delay,15);
         SDL_WaitEventTimeout(nullptr,photos.busy()?std::min(delay,3):delay);
     }
     power.sleep(false);

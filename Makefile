@@ -19,6 +19,7 @@ test: build/test
 	./build/test
 	python3 -B test_weather.py
 	python3 -B test_health.py
+	python3 -B test_install.py
 	@if test -x build/photo-env/bin/python; then build/photo-env/bin/python -B test_photos.py; else echo "Skipping optional photo tests (run make photos)"; fi
 	@if test -x build/calendar-env/bin/python; then build/calendar-env/bin/python -B test_agenda.py; else echo "Skipping optional calendar tests (run make calendar)"; fi
 
@@ -36,3 +37,21 @@ photos:
 	python3 -m venv build/photo-env
 	build/photo-env/bin/python -m pip install "Pillow>=10"
 	mkdir -p "$(HOME)/Pictures/PHOSPHOR"
+
+# macOS documentation previews. Render fresh fixtures without reading live data.
+.PHONY: previews
+previews: build/test
+	TZ=America/New_York ./build/test
+	mkdir -p docs/previews
+	sips -s format png build/art-2-18.ppm --out docs/previews/seattle.png
+	sips -s format png build/art-0-6.ppm --out docs/previews/lake.png
+	sips -s format png build/art-1-12.ppm --out docs/previews/canyon.png
+	sips -s format png build/forecast.ppm --out docs/previews/weather.png
+	sips -s format png build/page-3.ppm --out docs/previews/today.png
+
+.PHONY: lab-setup test-pi3
+lab-setup:
+	python3 -B lab/pi3.py setup
+
+test-pi3:
+	python3 -B lab/pi3.py test

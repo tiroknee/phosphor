@@ -144,19 +144,63 @@ struct UI {
     int pick=0,row=0,offset=0;
     uint64_t lastKey=0;
     bool unknown=false,saveFailed=false;
+    int shake=0;
+    bool clockTyping()const{return page==Lake&&!input.empty()&&!shake;}
     void home(){
+        shake=0;
         shortcuts=confirmReset=resetDone=false;
         page=Lake;editing=false;zip.clear();input.clear();unknown=false;offset=0;pick=0;
     }
+    void openRescue(){
+        input.clear();
+        artPreview=-1;
+        moonPreview=false;
+        page=Rescue;
+        game.start(rescue::Mode::Free,true);
+    }
     bool expire(uint64_t now){
+        if(page==Lake&&shake){
+            constexpr int offsets[]={-4,4,-3,3,-1,1};
+            auto step=(now-lastKey)/45;
+            if(step>=std::size(offsets)){
+                input.clear();
+                shake=0;
+                return true;
+            }
+            if(shake==offsets[step])return false;
+            shake=offsets[step];
+            return true;
+        }
+        if(clockTyping()&&now-lastKey>=10000){
+            input.clear();
+            return true;
+        }
         if(page==Lake||page==Rescue||now-lastKey<uint64_t(idleSeconds[prefs[IdleReturn]])*1000)return false;
         home();
         return true;
     }
     // Return true when the caller should save clock preferences.
     bool press(int k,uint64_t now){
+        if(page==Lake&&!k)return false;
         lastKey=now;
         if(page==Lake){
+            // A new attempt can interrupt the rejection animation.
+            if(shake){input.clear();shake=0;}
+            if(k==Enter){
+                if(input=="RESCUE")openRescue();
+                else if(!input.empty())shake=-4;
+                return false;
+            }
+            if(k==Erase){if(!input.empty())input.pop_back();return false;}
+            if(k==Escape){input.clear();return false;}
+            // Once typing starts, letters and digits are part of the guess.
+            // Don't reveal how much of the hidden command matches.
+            bool letter=k>='A'&&k<='Z';
+            if((letter&&std::string_view("PAMWG").find(char(k))==std::string_view::npos)||
+               (clockTyping()&&(letter||(k>='0'&&k<='9')||k==' '))){
+                if(input.size()<22)input+=char(k);
+                return false;
+            }
             if(k=='P')artPreview=artPreview>=0?(artPreview+1)%lake::Rotate:
                 prefs[Backdrop]>=lake::Rotate?lake::Lake:(prefs[Backdrop]+1)%lake::Rotate;
             if(k=='M')moonPreview=!moonPreview;
@@ -250,7 +294,7 @@ struct UI {
                 for(int n=0;n<4;n++)if(string(commands[n]).find(input)==0)pick=n;
             }
             if(k==Enter){
-                if(input=="RESCUE"){page=Rescue;game.start(rescue::Mode::Free,true);}
+                if(input=="RESCUE")openRescue();
                 else if(!input.empty()&&input!=commands[pick])unknown=true;
                 else {page=Page(Weather+pick);scroll=row=offset=0;}
                 input.clear();
@@ -628,7 +672,12 @@ struct Screen:lake::Frame {
             draw(local,false,false,p[Clock],hour,cover,scene,phase,photo,
                  p[PixelShift]?lake::clockShift(now):lake::Shift{});
             clockWeather(ui,now);
-            if(!preview&&!weatherPreview)clockAgenda(ui,now);
+            if(!ui.input.empty()){
+                protect=true;
+                box(40+shift.x,324+shift.y,12*int(ui.input.size())+20,22,.9,lake::bg);
+                text(ui.input,44+shift.x+ui.shake,328+shift.y,2);
+                protect=false;
+            }else if(!preview&&!weatherPreview)clockAgenda(ui,now);
         }
         else{
             std::fill(pixels.begin(),pixels.end(),lake::bg);
@@ -646,7 +695,7 @@ struct Screen:lake::Frame {
                 if(ui.page==Preferences)settings(ui);
                 if(ui.page==About){
                     text("PHOSPHOR",320,102,5,1,true);
-                    text("VER. 0.9",320,152,2,.85,true);
+                    text("VER. 1.0 RC2",320,152,2,.85,true);
                     text("(C) 1982 IROKNEE",320,210,2,.9,true);
                     text("ALL RIGHTS RESERVED",320,235,2,.85,true);
                 }

@@ -1,11 +1,14 @@
 """Read one private Google Calendar feed and publish a minimal offline agenda."""
 import argparse
 import datetime as dt
+import fcntl
 import getpass
 import os
+from contextlib import contextmanager
 from pathlib import Path
 import re
 import sys
+import tempfile
 import time
 import unicodedata
 from urllib.request import build_opener, HTTPRedirectHandler
@@ -41,6 +44,10 @@ def agenda(raw, zone, now):
         if timed:
             if start.tzinfo is not None:
                 start, end = start.astimezone(tz), end.astimezone(tz)
+            elif tz is not None:
+                # Floating iCal times follow the display zone even when the
+                # interactive shell uses a different system time zone.
+                start, end = start.replace(tzinfo=tz), end.replace(tzinfo=tz)
             day = start.date()
             last = max(day, (end-dt.timedelta(microseconds=1)).date())
         else:
@@ -61,6 +68,20 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+@contextmanager
+def calendar_lock(folder):
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (folder / ".agenda.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def disconnect(folder):
+    with calendar_lock(folder):
+        (folder/"google.ical").unlink(missing_ok=True)
+        (folder/"agenda").unlink(missing_ok=True)
+
+
 def update(folder, address=None):
     source = folder/"google.ical"
     url = address if address is not None else source.read_text().strip()
@@ -73,11 +94,22 @@ def update(folder, address=None):
     if len(data) > 8*1024*1024:
         raise ValueError("Calendar too large")
     result = agenda(data, zone, time.time())
-    if address is not None:
-        write_atomic(source, url+"\n")
-    elif not source.exists() or source.read_text().strip() != url:
-        return
-    write_atomic(folder/"agenda", result)
+    cache = folder/"agenda"
+    # Serialize only the commit, so disconnect never waits for network I/O.
+    with calendar_lock(folder):
+        if address is None:
+            if source.exists() and source.read_text().strip() == url:
+                write_atomic(cache, result)
+            return
+        # Stage both files first. Invalidate the prior cache before publishing
+        # the new source, so an interrupted switch can only leave a cache miss.
+        with tempfile.TemporaryDirectory(dir=folder) as tmp:
+            staged = Path(tmp)
+            write_atomic(staged/source.name, url+"\n")
+            write_atomic(staged/cache.name, result)
+            cache.unlink(missing_ok=True)
+            os.replace(staged/source.name, source)
+            os.replace(staged/cache.name, cache)
 
 
 if __name__ == "__main__":
@@ -89,8 +121,7 @@ if __name__ == "__main__":
     folder = Path(os.getenv("XDG_CONFIG_HOME") or Path.home()/".config")/"phosphor"
     try:
         if args.disconnect:
-            (folder/"google.ical").unlink(missing_ok=True)
-            (folder/"agenda").unlink(missing_ok=True)
+            disconnect(folder)
         elif args.connect:
             if not sys.stdin.isatty():
                 sys.exit("Use an interactive terminal.")
