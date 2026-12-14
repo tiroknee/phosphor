@@ -6,7 +6,9 @@ A Raspberry Pi clock and picture frame with the green glow of an early home comp
 
 To use the clock offline, choose **Download offline clock** in the [browser preview](https://tiroknee.github.io/phosphor/), then double-click the downloaded HTML file. No installation is needed.
 
-The preview uses the same landscape renderer as the Pi. Try **Seattle** at **Dusk** with **Rain**, then choose **Local time** and **Full screen** to leave the clock running. Weather is simulated. The Pi menus, calendar, photos and motion sensor are outside this preview.
+Press **Space** or click **Menu** to explore Weather, Today, Settings and About. Choose **Sound Rescue** or type **RESCUE** and press **Enter**. Pick **1** for Free Play or **2** for Arcade, then press **Enter**. Hold **W** to lift off, **A** to fly west and **Space** to lower the basket. [See all flight controls](#sound-rescue-playtest).
+
+The browser runs the Pi’s clock, menus and game with sample weather and calendar events. Settings and high scores stay in your browser when storage is available. Choose **Photo** to try one local image for the current session. Live services, location lookup and motion sensing require the Pi setup.
 
 ![Seattle at dusk with the Space Needle, Mount Rainier and a ferry on Puget Sound](docs/previews/seattle.png)
 
@@ -267,5 +269,7 @@ See [the project plan](PROJECT.md) for options, hardware checks and the [follow-
 ### Rebuild the browser clock
 
 With Emscripten 4.0.15 activated, run `make web` and open `docs/index.html`. The file embeds the WebAssembly renderer and needs no server. Edit `web/clock.cpp` and `web/shell.html`, then regenerate the HTML after changes to the preview or shared renderer.
+
+With Playwright and its Chromium and WebKit browsers installed, run `node web/test.cjs` to exercise the offline file, or pass a URL to test a hosted build.
 
 GitHub Pages serves the `docs/` folder from `main`.

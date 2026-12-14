@@ -115,6 +115,7 @@ inline constexpr const char* commands[]={"WEATHER","TODAY","SETTINGS","ABOUT"};
 enum Key { Left=256,Right,Up,Down,Enter,Escape,Erase,Tab };
 
 struct UI {
+    bool browserDemo=false;
     rescue::Game game;
     rescue::HighScores scores;
     meteo::Report report;
@@ -375,7 +376,7 @@ struct Screen:lake::Frame {
                 text(actions[i],125,121+23*i,2,.9);
             }
             box(30,293,580,2,.55);
-            text("TAB OR ESC MENU      CTRL C QUIT",30,316,2);
+            text(ui.browserDemo?"TAB OR ESC MENU":"TAB OR ESC MENU      CTRL C QUIT",30,316,2);
             return;
         }
         text(ui.unknown?"UNKNOWN COMMAND":"READY",30,83,2,.9);
@@ -545,7 +546,7 @@ struct Screen:lake::Frame {
         };
         text("RISE "+at(sun.rise),32,257,2);
         text("SET  "+at(sun.set),325,257,2);
-        text("OPEN-METEO",30,316,2,.78);
+        text(ui.browserDemo?"SAMPLE FORECAST":"OPEN-METEO",30,316,2,.78);
         if(!r.hasData(now)){
             text(ui.fetching?"UPDATING":"WEATHER UNAVAILABLE",320,150,3,1,true);
             text("NO CACHED DATA",440,316,2,.85);
@@ -554,7 +555,7 @@ struct Screen:lake::Frame {
         int age=int(std::max(0.,std::difftime(now,r.stamp))/60);
         string ageText=age<60?to_string(age)+" MIN":age<1440?to_string(age/60)+" HR":to_string(age/1440)+" DAYS";
         string status=(ui.failed||r.stale(now)?"CACHED  ":"UPDATED  ")+ageText+" AGO";
-        text(status,610-int(status.size())*12,316,2,.85);
+        if(!ui.browserDemo)text(status,610-int(status.size())*12,316,2,.85);
         string current=temp(r.celsius)+(metric?"~C":"~F");
         text(current,32,80,current.size()>4?5:7);
         int minute=local.tm_hour*60+local.tm_min;
@@ -620,8 +621,8 @@ struct Screen:lake::Frame {
             if(agenda.failed||age>=20)status="CACHED "+elapsed;
             else status=age?"SYNC "+elapsed+" AGO":"JUST SYNCED";
         }else if(agenda.connected)status="SYNC FAILED";
-        text(status,30,316,2,.85);
-        text("R SYNC   T TODAY   LEFT/RIGHT DAY",216,316,2,.92);
+        text(ui.browserDemo?"SAMPLE EVENTS":status,30,316,2,.85);
+        text(ui.browserDemo?"R RESET  T TODAY   LEFT/RIGHT DAY":"R SYNC   T TODAY   LEFT/RIGHT DAY",216,316,2,.92);
     }
     void settings(const UI& ui){
         if(ui.confirmReset){
@@ -650,7 +651,7 @@ struct Screen:lake::Frame {
         }
         string hint="TAB PAGE   UP/DOWN SELECT   LEFT/RIGHT CHANGE";
         if(ui.row==Backdrop&&ui.prefs[Backdrop]==lake::Photos)
-            hint=ui.photoMissing?"NO PHOTOS / CHECK ALBUM":"ALBUM   PICTURES/PHOSPHOR";
+            hint=ui.browserDemo?"CHOOSE PHOTO BELOW THE CLOCK":ui.photoMissing?"NO PHOTOS / CHECK ALBUM":"ALBUM   PICTURES/PHOSPHOR";
         if(ui.row==NightLevel||ui.row==NightStart||ui.row==NightEnd)
             hint=ui.prefs[NightStart]==ui.prefs[NightEnd]?"SAME HOURS DISABLE NIGHT LIMIT":"LIMIT CLOCK BRIGHTNESS AT NIGHT";
         if(ui.row==Location)hint=ui.editing?"ENTER SAVE   ESC CANCEL":ui.notice.empty()?"ENTER TO SET US ZIP":ui.notice;

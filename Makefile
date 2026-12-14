@@ -60,7 +60,7 @@ test-pi3:
 .PHONY: web
 web:
 	mkdir -p build
-	em++ -std=c++17 -Oz web/clock.cpp --no-entry -sSINGLE_FILE -sMODULARIZE \
-		-sEXPORT_NAME=Phosphor -sENVIRONMENT=web -sEXPORTED_RUNTIME_METHODS=HEAPU8 \
+	em++ -std=c++17 -O3 -sSTACK_SIZE=1048576 -sINITIAL_MEMORY=33554432 web/clock.cpp --no-entry -sSINGLE_FILE -sMODULARIZE \
+		-sEXPORT_NAME=Phosphor -sENVIRONMENT=web -sEXPORTED_RUNTIME_METHODS=HEAPU8,FS,UTF8ToString \
 		-o build/clock.js
 	python3 -c 'from pathlib import Path; Path("docs/index.html").write_text(Path("web/shell.html").read_text().replace("<!-- LICENSE -->", "<!--\n" + Path("LICENSE").read_text() + "-->").replace("/* CLOCK */", Path("build/clock.js").read_text()))'
