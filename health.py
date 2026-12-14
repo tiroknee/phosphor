@@ -104,12 +104,17 @@ def maintain(now):
                 n = path.name[len(prefix):-len(suffix)]
                 if n.isdecimal() and int(n) < today - 13:
                     path.unlink(missing_ok=True)
-    for day in (today-1, today):
+    # A report written before midnight covers only part of that day.
+    # Finalize it on the next sample, even after a multi-day outage.
+    for day in range(today-13, today+1):
         report = ROOT / f"daily-{day}.txt"
         if day != today:
             sources = [ROOT / f"samples-{day}.jsonl", ROOT / f"events-{day}.log"]
             modified = max((p.stat().st_mtime_ns for p in sources if p.exists()), default=0)
-            if not modified or (report.exists() and report.stat().st_mtime_ns >= modified):
+            if not modified:
+                continue
+            if (report.exists() and report.stat().st_mtime_ns >= modified
+                    and report.read_text().startswith(f"{stamp(day*DAY)} through {stamp((day+1)*DAY-1)}\n")):
                 continue
         tmp = report.with_suffix(".tmp")
         tmp.write_text(summary(day*DAY, min(now, (day+1)*DAY-1)) + "\n")

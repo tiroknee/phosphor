@@ -4,7 +4,7 @@ A landscape picture frame beside an Apple II doubles as a keyboard-driven comput
 
 ## Lake clock
 
-PHOSPHOR 0.9 uses a [systemd user service](README.md#standalone-pi) on the Pi. The console remains available for maintenance. Press Space at the clock to open [Lakeside](#lakeside-08).
+PHOSPHOR 1.0 RC2 uses a [systemd user service](README.md#standalone-pi) on the Pi. The console remains available for maintenance. Press Space at the clock to open [Lakeside](#lakeside-10-rc2).
 
 The sun rises gold over the left ridge, passes above the clock near solar noon and sets orange on the right. The reflection follows its horizontal position. The sun follows a smooth parabolic arc behind the clock digits. Live time follows the configured daylight interval. Keys 1–6 keep fixed reference scenes. At night, only stars light the sky. The default sky is moonless. The optional moon has no reflection.
 
@@ -73,7 +73,7 @@ On the Pi, a timed idle simulation changed HDMI DPMS to Off and the display cont
 2. Show local time and date with a large green pixel clock, dark background and generous margins. Check readability from across the room. Preview dawn, morning, noon, afternoon, dusk and night without changing the Pi clock. Check that the time and date stay readable in each scene.
 3. Use motion on BCM 17 to restore the clock from standby. Start with a configurable five-minute quiet interval. Keep the clock bright while motion is active. Keyboard activity also resets the dim timer. If the sensor is unavailable, keep the clock visible. Test repeated motion, quiet periods and keyboard wake.
 
-## Lakeside 0.9
+## Lakeside 1.0 RC2
 
 Space opens the Lakeside prompt over Lake. Keep the clock in the header. Show four selections in this order.
 
@@ -90,7 +90,7 @@ Tab opens the clock key reference. Tab, Enter or Escape returns to the menu. Arr
 
 [Connect one Google Calendar](README.md#google-calendar) with a private, read-only iCal address. The Pi fetches the feed in a separate process every ten minutes and retries failures after five minutes. The feed must fit in 8 MiB. Press R to request an immediate refresh. Repeated requests during a sync share the same update. The footer shows SYNCING, JUST SYNCED or the age of the last successful sync. A failed refresh keeps the last good agenda and shows its age. Dates outside the stored range are labeled separately from empty days.
 
-The helper expands recurring appointments from seven days ago through 31 days ahead. Timed events use the clock zone. All-day dates stay on their calendar day. Overnight entries show CONTINUED on subsequent days. Three rows fit at once. The visible range appears under the appointments on busy days. NEXT marks the earliest upcoming timed appointment. Finished appointments dim at their end time. All-day events stay bright until the day ends.
+The helper expands recurring appointments from seven days ago through 31 days ahead. Timed events use the clock zone. Events with no explicit time zone keep their wall-clock time in that zone. All-day dates stay on their calendar day. Overnight entries show CONTINUED on subsequent days. Three rows fit at once. The visible range appears under the appointments on busy days. NEXT marks the earliest upcoming timed appointment. Finished appointments dim at their end time. All-day events stay bright until the day ends.
 
 Next on clock is opt-in. It shows the next timed appointment in the synced range with a date for later days. The readout hides during scene and weather previews, after a failed sync and when the cache reaches 20 minutes old.
 
@@ -211,9 +211,21 @@ The goal for 1.0 is a frame that reads clearly across the room, rewards a closer
 
 ### 1.0 — Release
 
-- Fix issues found during the week on the wall. Verify a fresh installation and an upgrade from 0.6 with existing preferences and private files intact.
-- Publish setup, keyboard, privacy, troubleshooting and rollback instructions. Include previews made with sample data.
-- Run the full test suite and repeat the Pi startup and wake checks on the release commit before tagging `v1.0.0`.
+The [Pi installer](README.md#quick-install-on-raspberry-pi) is under development. Local tests simulate package installation, compilation, systemd and heartbeats using temporary home directories and real service templates. Keep the endurance Pi unchanged during the trial.
+
+#### Release checklist
+
+- [x] Prepare the [keyboard guide](README.md#keyboard), [privacy notes](README.md#privacy), [troubleshooting guide](README.md#troubleshooting), [rollback steps](README.md#upgrade-rollback-and-removal) and [changelog](CHANGELOG.md).
+- [x] Review all three landscapes, Weather and Today using sample data. Regenerate the screenshots with `make previews` on macOS.
+- [ ] Review seven days of [health reports](README.md#stability-monitoring). Record sampling gaps, service exits, watchdog resets, wake errors and memory trends within each run. Investigate failures before release.
+- [ ] On a spare or backed-up Pi image, install as the display user on Raspberry Pi OS Lite 64-bit Trixie. Verify the screen, heartbeat and five-minute sampler. Reboot and confirm startup without login.
+- [ ] Upgrade a stock 0.6 installation from a separate checkout. Verify the saved scene, units, calendar connection, location and photos with sample data. Verify failed setup restores the old service and successful setup blocks rollback to 0.x.
+- [ ] Reinstall 1.0, verify there is no rollback target, then uninstall. Check that the units are gone and private data remains.
+- [ ] Cold boot with and without Wi-Fi. Record clock accuracy before and after reconnecting, cached data labels and recovery. Check fallback for an empty album and an unreadable photo.
+- [ ] On the release commit, run `make test` with both optional environments. Repeat the [wall test](#wall-test--offline-clock-and-motion-wake), including the full five-minute sleep interval, physical keyboard and motion wakes, overnight brightness recovery and Ctrl+C exit.
+- [ ] Record the tested commit and results. Set `VERSION` to `1.0.0` for publication. Finalize the version in the startup log, About screen, docs and changelog before tagging `v1.0.0`. Retest if the release commit changes.
+
+**Rollback policy** — Reserve plain `MAJOR.MINOR.PATCH` in `VERSION` for published releases. Use a suffix such as `-dev` during development. The installer copies this marker into each build. Keep one previous published release from 1.0.0 onward. For the next release, test 1.0 → 1.1 → 1.0 on hardware. Failed or interrupted setup restores the pre-installation service independently of rollback eligibility.
 
 **After 1.0** revisit additional calendars, OAuth, a multi-day agenda, new landscapes and the hidden game. Keep these ideas in the backlog without making them release requirements.
 

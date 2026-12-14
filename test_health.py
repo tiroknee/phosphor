@@ -14,6 +14,18 @@ class HealthTests(unittest.TestCase):
         self.assertIsNone(h.cpu_percent(a, a))
         self.assertIsNone(h.cpu_percent(a, dict(b, cpu_ns=None)))
 
+    def test_finalize_partial_day_after_outage(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(h, "ROOT", Path(tmp)):
+            now = 20*h.DAY
+            with patch.object(h, "snapshot", return_value=dict(time=now, state="active",
+                    invocation="", rss_mb=80, temp_c=50, restarts=0)):
+                h.sample(now)
+            report = h.ROOT / "daily-20.txt"
+            self.assertIn("longest gap 0s", report.read_text())
+            h.maintain(now+2*h.DAY)
+            self.assertIn("longest gap 86399s", report.read_text())
+            self.assertIn("23:59:59Z", report.read_text())
+
     def test_rollover(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(h, "ROOT", Path(tmp)):
             h.append(h.ROOT/"events-6.log", "old")

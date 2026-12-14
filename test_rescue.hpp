@@ -5,6 +5,40 @@
 inline void testRescue(){
     using namespace lakeside;
     UI ui;
+    for(auto guess:{"RES","RESX","RESCUE2","RAMP","HELLO","RESCUE EXTRA"}){
+        for(char c:string(guess))ui.press(c,10);
+        assert(ui.input==guess&&!ui.moonPreview&&ui.artPreview==-1);
+        ui.press(Enter,20);
+        assert(ui.page==Lake&&ui.shake<0);
+        assert(ui.expire(65)&&ui.shake>0);
+        assert(ui.expire(290)&&!ui.shake&&ui.input.empty());
+    }
+    // Restart immediately, even before the shake finishes.
+    for(char c:string("RES"))ui.press(c,10);
+    ui.press(Enter,20);
+    for(char c:string("RESCUE"))ui.press(c,30);
+    assert(ui.input=="RESCUE"&&!ui.shake);
+    ui.press(Enter,40);
+    assert(ui.page==Rescue&&ui.game.stage==rescue::Stage::Select);
+    ui.press(Escape,50);
+    assert(ui.page==Lake&&ui.input.empty());
+    for(char c:string("RES"))ui.press(c,100);
+    assert(ui.page==Lake&&ui.input=="RES");
+    ui.press(Escape,101);
+    assert(ui.input.empty()&&ui.page==Lake);
+    ui.press('R',102);
+    assert(!ui.expire(10101)&&ui.expire(10102)&&ui.input.empty());
+    ui.press('M',10104);
+    assert(ui.input.empty()&&ui.moonPreview);
+    for(char c:string("RESC"))ui.press(c,10105);
+    ui.press(Erase,10106);
+    for(char c:string("CUE"))ui.press(c,10107);
+    assert(ui.input=="RESCUE"&&ui.page==Lake);
+    ui.press(Enter,10108);
+    assert(ui.page==Rescue&&ui.game.stage==rescue::Stage::Select);
+    assert(ui.input.empty()&&!ui.moonPreview);
+    ui.press(Escape,10109);
+    assert(ui.page==Lake);
     ui.press(' ',0);
     for(char c:std::string("RESCUE"))ui.press(c,0);
     ui.press(Enter,0);

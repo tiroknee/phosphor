@@ -1,4 +1,6 @@
 import datetime as dt
+import os
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -32,6 +34,54 @@ class AgendaTest(unittest.TestCase):
             "20260308 540 CAFE"])
         self.assertEqual(agenda.title("x"*50), "X"*25+"...")
         self.assertEqual(agenda.title(""), "BUSY")
+
+    def test_floating_time_uses_display_zone(self):
+        raw = calendar("DTSTART:20260308T120000\nDTEND:20260308T130000\nSUMMARY:Lunch")
+        now = dt.datetime(2026, 3, 8, 12, tzinfo=dt.timezone.utc)
+        try:
+            with patch.dict(os.environ, TZ="UTC"):
+                time.tzset()
+                result = agenda.agenda(raw, "America/Los_Angeles", now.timestamp())
+        finally:
+            time.tzset()
+        row = result.splitlines()[1].split()
+        self.assertEqual(row[:2], ["20260308", "720"])
+        self.assertEqual(int(row[2]), int(now.replace(hour=19).timestamp()))
+        self.assertEqual(int(row[3]), int(now.replace(hour=20).timestamp()))
+
+    @patch("agenda.build_opener")
+    def test_switch_failure_cannot_mix_feeds(self, opener):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            source, cache = folder/"google.ical", folder/"agenda"
+            old = "https://calendar.google.com/calendar/ical/test/private-old/basic.ics"
+            new = old.replace("private-old", "private-new")
+            source.write_text(old)
+            cache.write_text("old cache")
+            response = opener.return_value.open.return_value.__enter__.return_value
+            response.read.return_value = calendar()
+            with patch("agenda.write_atomic", side_effect=[None, OSError()]):
+                with self.assertRaises(OSError):
+                    agenda.update(folder, new)
+            self.assertEqual(source.read_text(), old)
+            self.assertEqual(cache.read_text(), "old cache")
+            replace = os.replace
+
+            def interrupt(src, dst):
+                if dst == cache:
+                    raise OSError("interrupted publication")
+                replace(src, dst)
+
+            with patch("agenda.os.replace", side_effect=interrupt):
+                with self.assertRaises(OSError):
+                    agenda.update(folder, new)
+            self.assertEqual(source.read_text().strip(), new)
+            self.assertFalse(cache.exists())
+            agenda.update(folder)
+            self.assertTrue(cache.exists())
+            response.read.side_effect = lambda _: (agenda.disconnect(folder), calendar())[1]
+            agenda.update(folder)
+            self.assertFalse(source.exists() or cache.exists())
 
     @patch("agenda.build_opener")
     def test_cache(self, opener):
