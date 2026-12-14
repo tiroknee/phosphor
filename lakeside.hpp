@@ -194,6 +194,9 @@ struct UI {
                     game.mode=game.mode==Mode::Free?Mode::Arcade:Mode::Free;
             }else if(game.stage==Stage::Play&&k>='0'&&k<='6'){
                 game.skyPreview=k-'0';
+                if(k=='0')game.weatherPreview=-1;
+            }else if(game.stage==Stage::Play&&k=='V'){
+                game.cycleWeather();
             }else if(game.stage==Stage::Over||game.paused){
                 if(k==Escape)home();
                 else if(k=='M')game.start(game.mode,true);

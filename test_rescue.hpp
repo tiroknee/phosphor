@@ -224,6 +224,7 @@ inline void testRescue(){
     assert(g.targetX(Game::raft)>origin+10&&g.hook==Game::raft);
     shot("raft");
     g.throwRider(-160);
+    assert(g.survival[Game::raft].remaining<0);
     int splashSite=g.sites[Game::raft];
     fly(0,150);
     assert(g.vessel(Game::raft)<0&&g.targetX(Game::raft)==splashSite);
@@ -626,18 +627,18 @@ inline void testRescue(){
     ui.press(Enter,0);
     assert(g.lost==0&&g.stage==Stage::Play&&!g.resolved(0));
 
-    // Grab, spill and resurface with the original time budget.
+    // A last-second pickup gets a fresh minute only after resurfacing.
     approach(Game::initial[0],230);
     fly(' ',72);
     assert(g.hook==0);
-    double held=g.survival[0].remaining;
+    g.survival[0].remaining=2;
     fly(' ',60);
-    assert(g.survival[0].remaining==held);
+    assert(g.survival[0].remaining==2);
     g.throwRider(120);
     fly(0,45);
-    assert(g.survival[0].remaining==held);
+    assert(!g.ticking(0)&&g.survival[0].remaining==60);
     fly(0,90);
-    assert(g.survival[0].remaining<held&&g.survival[0].remaining>held-2);
+    assert(g.ticking(0)&&g.survival[0].remaining<60&&g.survival[0].remaining>59);
     g.survival[0].remaining=.1;
     fly(0,20);
     assert(g.lost==1);
@@ -645,6 +646,17 @@ inline void testRescue(){
     g.x=g.targetX(0);
     fly(' ',90);
     assert(g.hook==-1);
+    // A second spill resets only this rider, even from an untimed raft.
+    approach(6710,220);
+    g.hook=Game::raft;
+    g.throwRider(120);
+    fly(0,125);
+    assert(g.ticking(Game::raft)&&g.survival[Game::raft].remaining>59);
+    double other=g.survival[Game::raft+1].remaining;
+    assert(other>117);
+    g.hook=Game::raft;
+    g.throwRider(-120);
+    assert(g.survival[Game::raft].remaining==60&&g.survival[Game::raft+1].remaining==other);
     approach(6600,160);
     fly(0,60);
     assert(g.survival[Game::raft].remaining>119);
@@ -978,6 +990,7 @@ inline void testRescue(){
         }
     }
     g.level=7;
+    g.weatherPreview=0; // Compare like weather across lighting cycles.
     auto nextDay=renderFlight();
     // The HUD now reads LEVEL 7. Compare the scene below it.
     assert(std::equal(day.begin()+90*lake::W,day.end(),nextDay.begin()+90*lake::W));
@@ -1045,4 +1058,115 @@ inline void testRescue(){
         ui.press('0',0);
         assert(renderFlight()==normal);
     }
+
+    // Fog has no drift. A shared signed wind drives both the flight model
+    // and the clock precipitation layer, even during weather previews.
+    for(int level=1;level<=24;++level){
+        g.start(Mode::Arcade);
+        g.level=level;
+        auto air=g.forecast().air;
+        if((level-1)%6>=3)assert(air.sky==effects::Clear&&air.wind==0);
+        if(air.sky==effects::Fog)assert(air.wind==0);
+    }
+    approach(4100,170);
+    g.birds.cooldown=1000;
+    for(int i=1;i<=6;++i){
+        ui.press('V',0);
+        assert(g.weatherPreview==i%6);
+        auto air=g.forecast().air;
+        if(air.sky==effects::Fog)assert(!air.wind);
+        g.x=4100;
+        g.vx=g.angle=g.omega=0;
+        g.length=60;
+        fly(' ',75);
+        if(air.wind){
+            assert((g.x-4100)*air.wind>8&&g.angle*air.wind>0);
+        }else assert(g.x==4100&&g.angle==0);
+        if(air.sky==effects::Rain||air.sky==effects::Storm){
+            assert(air.count>0);
+            if(i==4)assert(air.wind<0);
+            if(i==5)assert(air.wind>0);
+        }
+        g.pause();
+        auto frozenWeather=renderFlight();
+        fly(0,30);
+        assert(frozenWeather==renderFlight());
+        ui.press(Enter,0);
+    }
+    ui.press('0',0);
+    assert(g.weatherPreview==-1&&g.forecast().air.sky==effects::Clear);
+    for(int level:{3,8,9}){
+        // Start upwind. A pilot can still catch and board a swimmer.
+        approach(Game::initial[0],230);
+        g.level=level;
+        g.x-=28*g.forecast().air.wind;
+        fly(' ',80);
+        assert(g.hook==0);
+        fly(0,80);
+        assert(g.aboard==1);
+        approach(rescue::home,209);
+        g.level=level;
+        fly('S',6);
+        fly(0,24);
+        assert(g.landed&&g.impact==Impact::None);
+        double padX=g.x;
+        fly(0,60);
+        assert(g.x==padX);
+    }
+
+    // A flare remains visible without changing fog or survivor visibility.
+    approach(4150,164);
+    g.weatherPreview=3;
+    g.time=1;
+    auto fogLayer=[&](){
+        lake::Frame frame;
+        rescue::weatherLayer(frame,g,g.camera());
+        rescue::swimmers(frame,g,g.camera());
+        return frame.pixels;
+    };
+    auto mist=fogLayer();
+    g.flares[2]={1,3970,260};
+    assert(fogLayer()==mist);
+    lake::Frame signal;
+    auto blank=signal.pixels;
+    rescue::distressFlare(signal,g.flares[2],g.time,g.camera(),1.6);
+    assert(signal.pixels!=blank);
+
+    // Basket contact alone gives no Hope. Boarding helps nearby people
+    // across incident boundaries, but never changes the rider's own score.
+    approach(Game::initial[1],230);
+    g.sites[3]=int(g.x)+160;
+    g.sites[4]=int(g.x)-161;
+    g.survival[3].remaining=20;
+    g.survival[4].remaining=20;
+    g.survival[1].remaining=g.survival[2].remaining=40;
+    fly(' ',80);
+    assert(g.hook==1&&g.survival[2].hopeSeconds==0);
+    double riderTime=g.survival[1].remaining;
+    fly(0,75);
+    assert(g.aboard==1&&g.survival[1].remaining==riderTime);
+    assert(g.survival[2].hopeSeconds==15&&g.survival[3].hopeSeconds==15);
+    assert(g.survival[4].hopeSeconds==0&&g.survival[0].remaining<0);
+    assert(std::abs(g.survival[2].remaining-(55-g.time))<1e-6);
+    shot("hope");
+    g.survival[2].remaining=86;
+    g.survival[3].remaining=10;
+    g.hook=4;
+    g.advance(.01);
+    assert(g.survival[2].remaining<=90&&g.survival[2].hopeSeconds==4);
+    assert(g.survival[3].remaining>24&&g.survival[3].remaining<=25);
+    approach(6710,210);
+    g.survival[Game::raft].remaining=110;
+    g.hook=Game::raft+1;
+    g.advance(.01);
+    assert(g.survival[Game::raft].remaining>124);
+    approach(Game::initial[1],230);
+    g.survival[2].remaining=10;
+    g.hook=1;
+    g.throwRider(120);
+    assert(g.survival[2].remaining==10&&g.survival[2].hopeSeconds==0);
+    g.survival[1].remaining=.01;
+    g.tosses[1]={};
+    g.advance(.05);
+    assert(g.lost==1&&g.survival[2].remaining<10&&g.survival[2].hopeSeconds==0);
 }
