@@ -49,9 +49,9 @@ For persistent changes, open **Settings** and press **2**. Select **Scene** to c
 
 ## Browser and offline use
 
-To use the clock offline, unzip the download and open `PHOSPHOR.html`. You can also choose **Download offline clock** in the [browser preview](https://tiroknee.github.io/phosphor/) to save the HTML file directly. No installation is needed.
+Use a keyboard to control the [browser clock](https://tiroknee.github.io/phosphor/). To use it offline, [download the ZIP](https://tiroknee.github.io/phosphor/PHOSPHOR.zip), unzip it and open `PHOSPHOR.html`. No installation is needed.
 
-The browser runs the Pi’s clock, menus and game with sample weather and calendar events. Settings and high scores stay in your browser when storage is available. Under **Landscape**, choose **Photo** and then **Choose photo** to try one local image for the current session. Live services, location lookup and motion sensing require the Pi setup.
+The browser runs the Pi’s clock, menus and game with sample weather and calendar events. Settings and high scores stay in your browser when storage is available. To try a local image for this session, open **Settings**, press **2** and use the left or right arrow to select **Photos**. Press **Enter** to choose a file, then **Esc** twice to see the clock. Live services, location lookup and motion sensing require the Pi setup.
 
 On a Pi, you can also set up a [photo album](raspberry-pi.md#local-photos), [Google Calendar](raspberry-pi.md#google-calendar) and [weather](raspberry-pi.md#location).
 

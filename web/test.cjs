@@ -15,12 +15,19 @@ async function check(engine) {
     const press = key => page.keyboard.press(key);
     const screen = async name => {
       await page.waitForFunction(name => document.querySelector('output').textContent.startsWith(name),name);
+      assert.equal(await page.locator('button, select, a, input:visible').count(),0);
       console.log(engine.name(),name);
     };
     const frame = () => page.locator('canvas').evaluate(c => c.toDataURL());
     const snap = name => page.locator('canvas').screenshot({path:'build/'+engine.name()+'-'+name+'.png'});
+    // Compare the highlighted format row, excluding the time in the header.
+    const formatRow = () => page.locator('canvas').evaluate(c =>
+      Array.from(c.getContext('2d').getImageData(325,131,160,24).data).join(','));
+    let savedFormat;
     await page.goto(url);
     await screen('● Local time');
+    await page.screenshot({path:'build/'+engine.name()+'-clock-page.png'});
+    assert(await page.evaluate(()=>document.body.scrollHeight<=innerHeight));
     await press('Space');
     await screen('Menu');
     await press('Tab');
@@ -38,7 +45,10 @@ async function check(engine) {
       }
       if(command==='Settings'){
         await press('ArrowDown');
+        const before = await formatRow();
         await press('ArrowRight');
+        savedFormat = await formatRow();
+        assert.notEqual(before,savedFormat);
         await press('Tab');
         await press('Tab');
       }
@@ -47,10 +57,16 @@ async function check(engine) {
     }
     await press('Escape');
     await screen('● Local time');
-    assert.equal(await page.locator('#format').evaluate(e=>e.selectedIndex),1);
     await page.reload();
     await screen('● Local time');
-    assert.equal(await page.locator('#format').evaluate(e=>e.selectedIndex),1);
+    await press('Space');
+    await page.keyboard.type('settings');
+    await press('Enter');
+    await screen('Settings');
+    await press('ArrowDown');
+    assert.equal(await formatRow(),savedFormat);
+    await press('Escape');
+    await press('Escape');
     await page.keyboard.type('rescue');
     await press('Enter');
     await screen('Sound Rescue');
@@ -84,32 +100,41 @@ async function check(engine) {
     await press('Escape');
     await press('Escape');
     await screen('● Local time');
-    await page.click('#rescue');
+    await press('Space');
+    await screen('Menu');
+    await page.keyboard.type('rescue');
+    await press('Enter');
     await screen('Sound Rescue');
-    await page.click('button[aria-label="2"]');
-    await page.click('button[aria-label="Enter"]');
+    await press('2');
+    await press('Enter');
     await screen('Arcade');
-    const lift = page.locator('button[aria-label="W"]');
-    await lift.hover();
-    await page.mouse.down();
+    await page.keyboard.down('w');
     await page.waitForTimeout(500);
-    await page.mouse.up();
+    await page.keyboard.up('w');
     await press('5');
     await press('v');
     await snap('arcade');
-    await page.click('button[aria-label="Escape"]');
+    await press('Escape');
     await screen('Paused');
-    await page.click('button[aria-label="Escape"]');
+    await press('Escape');
     await screen('● Local time');
-    await page.click('#menu');
+    await press('Space');
     await screen('Menu');
-    await page.click('button[aria-label="Escape"]');
+    await press('ArrowRight');
+    await press('ArrowRight');
+    await press('Enter');
+    await screen('Settings');
+    await press('2');
+    await press('ArrowRight'); // Seattle → Rotate Art
+    await press('ArrowRight'); // Rotate Art → Photos
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'),press('Enter')]);
+    await chooser.setFiles('docs/previews/canyon.png');
+    await press('Escape');
+    await press('Escape');
     await screen('● Local time');
-    await page.selectOption('#scene',{label:'Photo'});
-    await page.setInputFiles('#photo','docs/previews/canyon.png');
-    await page.waitForFunction(()=>document.activeElement.tagName==='CANVAS');
     await snap('photo');
-    await page.selectOption('#scene',{label:'Seattle'});
+    await press('p');
+    await press('w');
     await press('6');
     await screen('Time preview');
     await press('0');

@@ -7,7 +7,7 @@ runtime::Controller app(790);
 auto& ui=app.ui;
 std::array<uint32_t,lake::W*lake::H> rgba;
 constexpr auto settings="/tmp/settings";
-int brightness=255;
+int level=255;
 
 void samples(std::tm local,std::time_t now){
     auto& r=ui.report;
@@ -93,29 +93,12 @@ EMSCRIPTEN_KEEPALIVE const char* screen(){
     if(ui.shortcuts)return "Clock keys";
     if(ui.confirmReset)return "Restore defaults";
     if(app.grid)return "Calibration";
+    if(ui.page==Lake&&app.preview)return "Time preview";
     constexpr const char* names[]={"Clock","Menu","Weather","Today","Settings","About"};
     return names[ui.page];
 }
 
-EMSCRIPTEN_KEEPALIVE int option(int index){
-    const int values[]={ui.artPreview<0?ui.prefs[Backdrop]:ui.artPreview,app.preview,app.sky,
-                        ui.prefs[Clock],ui.prefs[Animation],brightness};
-    return values[index];
-}
-
-EMSCRIPTEN_KEEPALIVE int configure(int index,int value){
-    app.grid=false;
-    app.invalidate();
-    if(value<0)return 0;
-    if(index==1){if(value>lake::previewCount)return 0;app.setPreview(value);return 0;}
-    if(index==2){if(value>6)return 0;app.setSky(value);return 0;}
-    int setting=index==0?Backdrop:index==3?Clock:Animation;
-    if(value>=Settings::choices[setting])return 0;
-    if(setting==Backdrop)ui.artPreview=-1;
-    if(setting==Animation)app.demo(false);
-    ui.prefs.value[setting]=value;
-    return ui.prefs.save(settings)?1:0;
-}
+EMSCRIPTEN_KEEPALIVE int brightness(){return level;}
 
 EMSCRIPTEN_KEEPALIVE void blur(){app.blur();}
 EMSCRIPTEN_KEEPALIVE void rebase(double ms){app.rebase(uint64_t(ms));}
@@ -125,6 +108,8 @@ EMSCRIPTEN_KEEPALIVE int key(int k,bool down,double ms){
     if(k==16){ui.game.boost=down;return 0;}
     if(!down){app.release(k);return 0;}
     if(ui.page==Preferences&&ui.row==Location&&k==Enter&&!ui.confirmReset)return 0;
+    if(ui.page==Preferences&&ui.row==Backdrop&&ui.prefs[Backdrop]==lake::Photos&&k==Enter)
+        return 3; // Open the file picker during the key gesture.
     auto result=app.press(k,uint64_t(ms));
     if(result==runtime::Controller::Save::Preferences)return ui.prefs.save(settings)?1:0;
     return result==runtime::Controller::Save::Scores?2:0;
@@ -143,7 +128,7 @@ EMSCRIPTEN_KEEPALIVE int render(double ms){
     }
     app.expire(tick);
     auto view=app.render(tick,now);
-    brightness=view.brightness;
+    level=view.brightness;
     if(app.grid)calibration();
     else{
         std::transform(view.pixels,view.pixels+rgba.size(),rgba.begin(),canvasColor);

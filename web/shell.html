@@ -3,75 +3,34 @@
 <!-- LICENSE -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PHOSPHOR · Clock &amp; Sound Rescue</title>
+<title>PHOSPHOR · Clock</title>
 <style>
 :root{color-scheme:dark;background:#07110f;color:#b1c9bf;font:15px ui-monospace,monospace}
 body{margin:0;min-height:100svh;display:grid;place-items:center}
-main{width:min(94vw,1100px,max(540px, calc((100svh - 310px) * 16 / 9)));padding:12px 0}
-header,footer,form{display:flex;align-items:center;flex-wrap:wrap;gap:14px}
-header,footer{justify-content:space-between}
+main{width:min(94vw,1280px,calc((100svh - 112px) * 16 / 9));padding:12px 0}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 h1{font-size:20px;letter-spacing:.22em;color:#91ffb1;margin:0}
-canvas{display:block;width:100%;height:auto;background:#020c09;image-rendering:pixelated;box-shadow:0 0 0 1px #294038,0 8px 40px #0006;margin:20px 0}
-canvas:fullscreen{object-fit:contain;background:black}
-label,output{font-size:12px;text-transform:uppercase;letter-spacing:.1em}
-label{flex:1}
-button,select{font:15px ui-monospace,monospace;border:1px solid #375349;border-radius:5px;background:#10221d;color:#daede4;padding:10px;cursor:pointer}
-select{display:block;width:100%;margin-top:6px}
-button:hover,select:hover{border-color:#91ffb1}
-footer{margin-top:20px;font-size:13px}
-a,output{color:#91ffb1}
-@media(max-width:650px){label{flex-basis:40%}main{width:92vw}}
-[hidden]{display:none!important}
-nav,#pad{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
-#pad button{touch-action:none;user-select:none;-webkit-user-select:none;min-width:44px}
-button:active,button.held{background:#91ffb1;color:#07110f}
-#hint{font-size:13px;text-align:center;line-height:1.5;color:#b1c9bf}
-nav{margin-top:14px}
-canvas:focus{outline:none}
-canvas:focus-visible,button:focus-visible{outline:2px solid #91ffb1}
-@media(max-width:650px){button,select{font-size:14px;padding:9px}footer{gap:8px}}
+output{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:#91ffb1}
+canvas{display:block;width:100%;height:auto;background:#020c09;image-rendering:pixelated;box-shadow:0 0 0 1px #294038,0 8px 40px #0006;margin:18px 0}
+footer{text-align:center;font-size:14px;line-height:1.5}
 </style>
 <main>
 <header><h1>PHOSPHOR</h1><output>Loading…</output></header>
-<canvas tabindex="0" width="640" height="360" aria-label="PHOSPHOR. Space opens the menu. Type RESCUE and press Enter to fly."></canvas>
-<form autocomplete="off">
-<label>Landscape<select id="scene"><option>Lake</option><option>Canyon</option><option selected>Seattle</option><option>Rotate art</option><option>Photo</option></select></label>
-<label>Time<select id="time"><option>Local time</option><option>Dawn</option><option>Morning</option><option>Noon</option><option>Afternoon</option><option>Dusk</option><option>Night</option></select></label>
-<label>Sample sky<select id="sky"><option>Forecast</option><option>Clouds</option><option>Rain</option><option>Snow</option><option>Storm</option><option>Fog</option><option>Clear</option></select></label>
-<label>Format<select id="format"><option>12 hour</option><option>24 hour</option></select></label>
-</form>
-<nav aria-label="Clock actions">
-<button id="menu">Menu</button>
-<button id="rescue">Sound Rescue</button>
-<button id="motion">Pause motion</button>
-<button id="choose" hidden>Choose photo</button>
-<input type="file" accept="image/*" id="photo" hidden>
-</nav>
-<div id="pad" role="group" aria-label="Controls"></div>
-<p id="hint"></p>
-<footer>
-<a href="index.html" download="PHOSPHOR.html" hidden>Download offline clock</a>
-<button id="full">Full screen</button>
-</footer>
+<canvas width="640" height="360" aria-label="PHOSPHOR clock" aria-describedby="hint"></canvas>
+<footer id="hint">Press Space for the menu and settings. Press Esc to go back.</footer>
 </main>
 <script>
 /* CLOCK */
 </script>
 <script>
-const find = selector => document.querySelector(selector);
-const canvas = find('canvas'), statusLine = find('output');
-const motion = find('#motion'), full = find('#full'), pad = find('#pad');
-find('a').hidden = location.protocol === 'file:';
-full.hidden = !document.fullscreenEnabled;
-function focusScreen() { canvas.focus({preventScroll:true}); }
-full.onclick = () => { focusScreen(); canvas.requestFullscreen(); };
+const canvas = document.querySelector('canvas');
+const statusLine = document.querySelector('output');
 
 Phosphor().then(clock => {
   const context = canvas.getContext('2d');
   const image = context.createImageData(canvas.width, canvas.height);
   const start = clock._pixels();
   const data = clock.HEAPU8.subarray(start, start + image.data.length);
-  const controls = [...document.querySelectorAll('select')];
   const files = ['', 'settings', 'scores'];
   let temporary = false;
   for (const name of files.slice(1)) {
@@ -92,66 +51,13 @@ Phosphor().then(clock => {
 
   const keys = {ArrowLeft:256, ArrowRight:257, ArrowUp:258, ArrowDown:259,
                 Enter:260, Escape:261, Backspace:262, Tab:263, Shift:16, ' ':32};
-  const labels = {ArrowLeft:'←',ArrowRight:'→',ArrowUp:'↑',ArrowDown:'↓',
-                  Escape:'Esc',Tab:'Tab',Enter:'Enter',Shift:'Boost',' ':'Basket'};
-  const arrows = ['ArrowLeft','ArrowUp','ArrowDown','ArrowRight'];
-  const flight = ['W','A','S','D','Shift',' ','Escape'];
-  const panels = {
-    Clock:[[], 'Space opens the menu. Type RESCUE and press Enter to fly. Weather and events are samples.'],
-    Calibration:[['G'],'Press G to hide the calibration grid.'],
-    Menu:[[...arrows,'Enter','Tab','Escape'],'Choose with the arrows or type a command. Tab shows clock keys.'],
-    'Clock keys':[['Escape'],'Return to the menu with Esc.'],
-    Weather:[['Escape'],'Sample forecast. Change units in Settings.'],
-    Today:[[...arrows,'T','R','Escape'],'Sample calendar · ← → change day · ↑ ↓ scroll · T today · R refresh'],
-    Settings:[[...arrows,'Tab','Enter','Escape'],'Tab changes pages. Location is simulated. Motion sensing requires Pi hardware.'],
-    'Restore defaults':[['Y','N'],'Y restores defaults. N cancels.'],
-    About:[['Escape'],'Esc returns to the menu.'],
-    'Sound Rescue':[['1','2','Enter','Tab','Escape'],'1 Free Play · 2 Arcade · Enter starts · Tab shows high scores'],
-    Scores:[['Escape'],'Scores are saved in this browser when storage is available.'],
-    Paused:[['Enter','M','Escape'],'Enter resumes · M changes mode · Esc returns to the clock'],
-    'Shift complete':[['Enter','Escape'],'Enter continues · Esc ends your shift'],
-    'Game over':[['Enter','M','Tab','Escape'],'Enter restarts · M changes mode · Tab shows scores · Esc returns to the clock'],
-    Initials:[[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ','Backspace','Enter','Escape'],'Type three initials and press Enter to save, or Esc to skip.']
-  };
-  panels.Arcade = panels['Free Play'] = [flight,
-    'Hold W to lift off, A to fly west, D east, S down. Shift boosts. Hold Space to lower the basket, release to reel in. Esc pauses.'];
-
   clock._rebase(performance.now());
   let timer, raf, page;
   function send(key, down=true) {
     const code = keys[key] ?? key.toUpperCase().charCodeAt(0);
-    save(clock._key(code, down, performance.now()));
-  }
-  function tap(key) {
-    focusScreen();
-    send(key); send(key,false); draw();
-  }
-  function panel(next) {
-    page = next;
-    const [buttons, hint] = panels[page];
-    find('form').hidden = find('nav').hidden = page !== 'Clock';
-    find('#hint').textContent = hint;
-    pad.replaceChildren();
-    for (const key of buttons) {
-      const button = document.createElement('button');
-      button.textContent = labels[key] || key;
-      button.setAttribute('aria-label',key === ' ' ? 'Basket' : key);
-      if (buttons === flight && key !== 'Escape') {
-        button.onpointerdown = event => {
-          event.preventDefault();
-          focusScreen();
-          button.setPointerCapture(event.pointerId);
-          button.classList.add('held');
-          send(key);
-        };
-        button.onlostpointercapture = () => {
-          button.classList.remove('held');
-          send(key,false);
-        };
-        button.oncontextmenu = event => event.preventDefault();
-      } else button.onclick = () => tap(key);
-      pad.append(button);
-    }
+    const action = clock._key(code, down, performance.now());
+    if (action === 3) photo.click();
+    else save(action);
   }
   function draw() {
     clearTimeout(timer);
@@ -161,45 +67,24 @@ Phosphor().then(clock => {
     const delay = clock._render(now);
     image.data.set(data);
     context.putImageData(image,0,0);
-    const next = clock.UTF8ToString(clock._screen());
-    if (next !== page) panel(next);
-    const brightness = 'brightness(' + clock._option(5)/255 + ')';
+    page = clock.UTF8ToString(clock._screen());
+    const brightness = 'brightness(' + clock._brightness()/255 + ')';
     if (canvas.style.filter !== brightness) canvas.style.filter = brightness;
-    if (page === 'Clock') {
-      controls.forEach((control,i) => {
-        const value = clock._option(i);
-        if (control.selectedIndex !== value) control.selectedIndex = value;
-      });
-      find('#choose').hidden = clock._option(0) !== 4;
-      const label = clock._option(4) ? 'Pause motion' : 'Resume motion';
-      if (motion.textContent !== label) motion.textContent = label;
-    }
-    if (page === 'Clock' && clock._option(0) === 4 && !find('#photo').files.length)
-      find('#hint').textContent = 'Choose one image for this session. It stays on your device.';
-    else if (page === 'Clock' && find('#hint').textContent !== panels.Clock[1])
-      find('#hint').textContent = panels.Clock[1];
-    const title = page === 'Clock' ? (clock._option(1) ? 'Time preview' : '● Local time') : page;
+    const title = page === 'Clock' ? '● Local time' : page;
     const label = title + (temporary ? ' · Session only' : '');
     if (statusLine.textContent !== label) statusLine.textContent = label;
     if (delay) timer = setTimeout(draw,delay);
     else raf = requestAnimationFrame(draw);
   }
 
-  find('#menu').onclick = () => { send('Escape'); tap(' '); };
-  find('#rescue').onclick = () => {
-    send('Escape');
-    for (const letter of 'RESCUE') send(letter);
-    tap('Enter');
-  };
-  motion.onclick = () => { save(clock._configure(4,!clock._option(4))); focusScreen(); draw(); };
-  controls.forEach((control,i) => control.onchange = () => {
-    save(clock._configure(i,control.selectedIndex));
-    focusScreen(); draw();
-  });
-  find('#choose').onclick = () => find('#photo').click();
-  find('#photo').onchange = async event => {
+  // Settings → Scenes → Photos opens the browser's local file picker.
+  const photo = document.createElement('input');
+  photo.type = 'file';
+  photo.accept = 'image/*';
+  photo.onchange = async event => {
     const file = event.target.files[0];
     if (!file) return;
+    photo.value = '';
     try {
       const bitmap = await createImageBitmap(file);
       const scale = Math.max(640/bitmap.width,360/bitmap.height);
@@ -210,12 +95,11 @@ Phosphor().then(clock => {
       const out = new Uint32Array(clock.HEAPU8.buffer,clock._photo(),640*360);
       for (let i=0;i<out.length;i++)
         out[i] = bytes[4*i]<<16 | bytes[4*i+1]<<8 | bytes[4*i+2];
-      tap('0');
-    } catch { find('#hint').textContent = 'Could not open this image. Try a JPEG or PNG.'; }
+      draw();
+    } catch { window.alert('Could not open this image. Try a JPEG or PNG.'); }
   };
   document.addEventListener('keydown',event => {
     if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
-    if (event.target.matches('select,button,input,a')) return;
     if (event.key === 'Tab' && (page === 'Clock' || event.shiftKey)) return;
     if (!Object.hasOwn(keys,event.key) && !/^[a-z0-9]$/i.test(event.key)) return;
     event.preventDefault();
@@ -224,9 +108,6 @@ Phosphor().then(clock => {
   });
   document.addEventListener('keyup',event => {
     if (['Shift',' '].includes(event.key) || /^[wasd]$/i.test(event.key)) send(event.key,false);
-  });
-  document.addEventListener('fullscreenchange',() => {
-    if (!document.fullscreenElement) { clock._blur(); draw(); }
   });
   window.addEventListener('blur',() => { clock._blur(); draw(); });
   document.onvisibilitychange = () => {

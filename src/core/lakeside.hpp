@@ -651,7 +651,7 @@ struct Screen:lake::Frame {
         }
         string hint="TAB PAGE   UP/DOWN SELECT   LEFT/RIGHT CHANGE";
         if(ui.row==Backdrop&&ui.prefs[Backdrop]==lake::Photos)
-            hint=ui.browserDemo?"CHOOSE PHOTO BELOW THE CLOCK":ui.photoMissing?"NO PHOTOS / CHECK ALBUM":"ALBUM   PICTURES/PHOSPHOR";
+            hint=ui.browserDemo?"ENTER CHOOSE PHOTO   LEFT/RIGHT CHANGE":ui.photoMissing?"NO PHOTOS / CHECK ALBUM":"ALBUM   PICTURES/PHOSPHOR";
         if(ui.row==NightLevel||ui.row==NightStart||ui.row==NightEnd)
             hint=ui.prefs[NightStart]==ui.prefs[NightEnd]?"SAME HOURS DISABLE NIGHT LIMIT":"LIMIT CLOCK BRIGHTNESS AT NIGHT";
         if(ui.row==Location)hint=ui.editing?"ENTER SAVE   ESC CANCEL":ui.notice.empty()?"ENTER TO SET US ZIP":ui.notice;

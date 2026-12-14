@@ -1,6 +1,6 @@
 # Sound Rescue
 
-[Open PHOSPHOR](https://tiroknee.github.io/phosphor/) and choose **Sound Rescue**. For a first flight, choose **1 Free Play** and press **Enter**.
+[Open PHOSPHOR](https://tiroknee.github.io/phosphor/), type **RESCUE** at the clock and press **Enter**. For a first flight, choose **1 Free Play** and press **Enter**.
 
 ## First flight
 
