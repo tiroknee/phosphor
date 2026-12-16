@@ -82,7 +82,7 @@ Space opens the Lakeside prompt over Lake. Keep the clock in the header. Show fo
 | WEATHER | Show current conditions, wind, three forecast days, sunrise, sunset and data age. |
 | TODAY | Open the current day’s agenda from Google Calendar. Left and Right browse days. Up and Down scroll. T returns to today. R refreshes. |
 | SETTINGS | Adjust display preferences and weather units. Imperial uses °F and mph. Metric uses °C and km/h. Apply the choice to current conditions and all forecast temperatures. |
-| ABOUT | Show PHOSPHOR, the version and the fictional (C) 1982 IROKNEE copyright line. Omit platform details. |
+| ABOUT | Show PHOSPHOR, the version and the fictional (C) 1986 - 2026 IROKNEE copyright line. Omit platform details. |
 
 Tab opens the clock key reference. Tab, Enter or Escape returns to the menu. Arrow keys select a command. Enter opens it. Typing its name and pressing Enter does the same. Escape returns from a page to Lakeside. Press Escape again to return to the clock. Holding Escape moves only one level.
 
