@@ -261,6 +261,7 @@ struct Game {
         return total;
     }
     static constexpr int lossLimit=3;
+    bool missionComplete()const{return stage==Stage::Over&&impact==Impact::None&&lost<lossLimit;}
     bool resolved(int i)const{return rescued[i]||survival[i].lostAt>=0;}
     double roundStart=0,ferrySeen=-1,trawlerSeen=-1;
     static constexpr double abandonAt=30;
@@ -1308,7 +1309,7 @@ inline void selectMode(lake::Frame& f,Mode mode){
         auto ink=chosen?black:mint;
         if(chosen)f.text(">",130,y+9,2,1,false,ink);
         f.text(i?"2  ARCADE":"1  FREE PLAY",159,y+9,2,1,false,ink);
-        f.text(i?"ONE CRASH OR 3 LOST ENDS YOUR SHIFT":
+        f.text(i?"ONE CRASH OR 3 LOST ENDS YOUR MISSION":
                  "PRACTICE FLIGHT AND RESCUES WITHOUT CRASHES",159,y+31,1,1,false,ink);
     }
     f.text("W S SELECT    ENTER FLY    TAB SCORES    ESC CLOCK",320,254,1,1,true);
@@ -1333,43 +1334,48 @@ inline void leaderboard(lake::Frame& f,const Game& g,const HighScores& scores){
 
 inline void completeShift(lake::Frame& f,const Game& g){
     panel(f);
-    f.text("SHIFT COMPLETE",320,66,4,1,true);
-    f.text("LEVEL "+std::to_string(g.level)+"    SAVED "+std::to_string(g.levelSaved())+"/24",320,118,2,1,true);
-    f.text(g.perfect()?"PERFECT RESCUE   "+std::to_string(g.nightLevel()?Game::perfectBonus*5/4:Game::perfectBonus)+" BONUS":
-           std::to_string(int(Game::initial.size())-g.levelSaved())+" LOST THIS LEVEL",320,143,2,1,true,amber);
-    f.text("SCORE "+std::to_string(g.score),320,169,3,1,true);
-    if(g.lost)f.text("1 LOSS FORGIVEN    LOST "+std::to_string(g.lost-1)+"/3",320,198,1,1,true,amber);
+    f.text("SORTIE COMPLETE",320,66,4,1,true);
+    int sortieLost=int(Game::initial.size())-g.levelSaved();
+    f.text("SORTIE "+std::to_string(g.level)+"   RESCUED "+std::to_string(g.levelSaved())+
+           "   LOST "+std::to_string(sortieLost),320,118,2,1,true);
+    if(g.perfect()){
+        int bonus=g.nightLevel()?Game::perfectBonus*5/4:Game::perfectBonus;
+        f.text("PERFECT SORTIE   +"+std::to_string(bonus)+" BONUS",320,142,2,1,true,amber);
+    }
+    f.text("SCORE "+std::to_string(g.score),320,166,3,1,true);
+    if(g.lost)f.text("1 LOSS FORGIVEN    LOST "+std::to_string(g.lost-1)+"/3",320,196,1,1,true,amber);
     int next=g.level+1;
     const char* challenge=next==2?"NEW RESCUE LOCATIONS":next==3||next==9?"MORE BIRD TRAFFIC":
         next==7?"THREE ACTIVE EMERGENCIES":next==8?"SWIMMER NEAR THE FERRY":
         next==13?"SWIMMERS FLANK THE FERRY":next%6==5?"25% NIGHT BONUS":"";
-    f.text("LEVEL "+std::to_string(next)+"   "+skies[g.level%6].name+
+    f.text(std::string("NEXT SORTIE ")+(next<10?"0":"")+std::to_string(next)+
            (*challenge?std::string("   ")+challenge:""),320,218,1,1,true);
-    f.text(std::string("FORECAST   ")+forecasts[forecastIndex(next)].label,320,245,1,1,true,amber);
-    f.text("ENTER CONTINUE    ESC FINISH RUN",320,264,1,1,true);
+    f.text(std::string(skies[g.level%6].name)+"   "+forecasts[forecastIndex(next)].label,320,245,1,1,true,amber);
+    f.text("ENTER NEXT SORTIE    ESC END MISSION",320,264,1,1,true);
 }
 
 inline void endShift(lake::Frame& f,const Game& g,const HighScores& scores){
     panel(f);
-    f.text("SHIFT OVER",320,66,4,1,true);
-    const char* cause=g.impact==Impact::None&&g.lost<Game::lossLimit?"RUN COMPLETE":g.lost==Game::lossLimit?"3 SURVIVORS LOST":g.impact==Impact::Bird?"BIRD STRIKE":
+    bool complete=g.missionComplete();
+    f.text(complete?"MISSION COMPLETE":"MISSION OVER",320,66,4,1,true);
+    std::string cause=complete?"SORTIES COMPLETED "+std::to_string(g.level):g.lost==Game::lossLimit?"3 SURVIVORS LOST":g.impact==Impact::Bird?"BIRD STRIKE":
         g.impact==Impact::Water?"WATER IMPACT":
         g.impact==Impact::Vessel?"VESSEL COLLISION":
         g.impact==Impact::Wall?"ROOFTOP COLLISION":"HARD LANDING";
     f.text(cause,320,125,2,1,true,amber);
-    f.text("SAVED "+std::to_string(g.saved)+"  LOST "+std::to_string(g.lost),320,151,2,1,true);
+    f.text("RESCUED "+std::to_string(g.saved)+"  LOST "+std::to_string(g.lost),320,151,2,1,true);
     f.text("SCORE "+std::to_string(g.score),320,177,3,1,true);
     if(g.entering(scores)){
         f.text("HIGH SCORE   "+g.initials+std::string(3-g.initials.size(),'-'),320,211,2,1,true,amber);
         f.text("TYPE INITIALS    BACKSPACE EDIT    ENTER SAVE    ESC SKIP",320,254,1,1,true);
         return;
     }
-    f.text(g.impact==Impact::None&&g.lost<Game::lossLimit?"RUN ENDED AFTER A COMPLETED SHIFT":
+    f.text(complete?"CHOPPER BACK AT BASE":
            g.lost==Game::lossLimit?"GET THEM IN THE BASKET TO STOP THE TIMER":
            g.impact==Impact::Bird?"CHANGE ALTITUDE TO PASS THE FLOCK":
-           g.impact==Impact::Landing?"TAP S AND LET THE HELICOPTER SETTLE":
+           g.impact==Impact::Landing?"TAP S AND LET THE CHOPPER SETTLE":
            g.impact==Impact::Wall?"RETRACT THE BASKET AND CENTER OVER H":
-           "KEEP THE AIRCRAFT CLEAR AND LOWER THE BASKET",320,209,1,1,true);
+           "KEEP THE CHOPPER CLEAR AND LOWER THE BASKET",320,209,1,1,true);
     f.text("ENTER RETRY    M MODES    TAB SCORES    ESC CLOCK",320,254,1,1,true);
 }
 
@@ -1688,7 +1694,7 @@ inline void draw(lake::Frame& f,const Game& g,const HighScores& scores){
     }
     for(double pos:g.runners)if(pos)runner(f,int(round(pos))-cam,pos-g.x);
     f.box(0,0,640,37,.82,black);
-    f.text("SAVED "+std::to_string(g.saved),14,12,2);
+    f.text("RESCUED "+std::to_string(g.saved),14,12,2);
     if(g.weatherPreview>=0||g.forecast().air.sky!=effects::Clear){
         std::string label=std::string(g.weatherPreview>=0?"TEST   ":"")+g.forecast().label;
         f.box(618-int(label.size())*6,54,int(label.size())*6+14,14,.75,black);
@@ -1702,7 +1708,7 @@ inline void draw(lake::Frame& f,const Game& g,const HighScores& scores){
         if(g.forecast().air.sky==effects::Storm)f.box(0,37,640,15,.5,black);
         int remaining=0;
         for(int i=0;i<int(g.sites.size());++i)if(!g.resolved(i))++remaining;
-        f.text("LEVEL "+std::to_string(g.level)+"   LOST "+std::to_string(g.lost)+"/3   LEFT "+
+        f.text("SORTIE "+std::to_string(g.level)+"   LOST "+std::to_string(g.lost)+"/3   LEFT "+
                std::to_string(remaining),14,42,1,1,false,amber);
         f.text("SCORE "+std::to_string(g.score),14,56,2,1,false,mint);
         if(g.scouting())f.text("SCOUTING",14,77,1,1,false,mint);
@@ -1734,7 +1740,7 @@ inline void draw(lake::Frame& f,const Game& g,const HighScores& scores){
     }
     std::string guide=std::string(g.aboard==capacity?"FULL   ":"")+base.name+
         (g.x<base.x?" TO THE EAST   D":" TO THE WEST   A");
-    const char* hint=g.unloading()?"UNLOADING   WAIT FOR ALL PASSENGERS TO REACH SAFETY":
+    const char* hint=g.unloading()?"DISEMBARKING   WAIT FOR ALL PASSENGERS TO REACH SAFETY":
         g.landed?"W LIFT OFF   WASD FLY   SHIFT BOOST   HOLD SPACE TO LOWER   ESC PAUSE":
         g.strain>0?"LOSING GRIP   RELEASE SHIFT":
         g.hook>=0&&g.braced()?"STEADY   BOOST SAFE IN THIS DIRECTION":

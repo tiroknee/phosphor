@@ -429,6 +429,7 @@ inline void testRescue(){
     shot("water");
     fly('W',120);
     assert(g.stage==Stage::Over&&!g.active());
+    assert(!g.missionComplete());
     shot("over");
     ui.press(Enter,0);
     assert(g.active()&&g.mode==Mode::Arcade&&g.landed&&g.time==0);
@@ -657,6 +658,7 @@ inline void testRescue(){
     assert(g.lost==1&&g.resolved(0)&&!g.rescued[0]&&!g.ticking(3));
     fly(0,90);
     assert(g.lost==3&&g.stage==Stage::Over&&g.impact==Impact::None);
+    assert(!g.missionComplete());
     shot("lost");
     ui.press(Enter,0);
     assert(g.lost==0&&g.stage==Stage::Play&&!g.resolved(0));
@@ -855,6 +857,7 @@ inline void testRescue(){
     g.nextRound();
     ui.press(Escape,0);
     assert(g.stage==Stage::Over&&g.entering(ui.scores));
+    assert(g.missionComplete());
     ui.press(Escape,0);
     ui.press(Enter,0);
     assert(g.level==1&&g.score==0&&g.saved==0&&g.sites==Game::initial);

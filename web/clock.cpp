@@ -86,8 +86,8 @@ EMSCRIPTEN_KEEPALIVE const char* screen(){
         if(g.entering(ui.scores))return "Initials";
         if(g.paused)return "Paused";
         if(g.stage==rescue::Stage::Select)return "Sound Rescue";
-        if(g.stage==rescue::Stage::Complete)return "Shift complete";
-        if(g.stage==rescue::Stage::Over)return "Game over";
+        if(g.stage==rescue::Stage::Complete)return "Sortie complete";
+        if(g.stage==rescue::Stage::Over)return g.missionComplete()?"Mission complete":"Mission over";
         return g.mode==rescue::Mode::Free?"Free Play":"Arcade";
     }
     if(app.reminding())return "Meeting reminder";
