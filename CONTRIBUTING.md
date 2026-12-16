@@ -20,14 +20,14 @@ The native and browser builds share one [application controller](src/core/contro
 | [src/native](src/native/) | SDL window and input, Pi hardware, watchdog and background workers |
 | [web](web/) | WebAssembly bindings, browser controls and storage, sample data and browser tests |
 | [tests](tests/) | C++ and Python suites, including controller checks shared with WebAssembly |
-| [lab](lab/) | Disposable Pi 3B emulator and experiments |
+| [lab](lab/) | Offline Pi 3B and Zero 2 W experiments |
 | [docs](docs/) | Published clock, screenshots and concept art |
 
 Keep behavior shared by both hosts in the controller or the relevant core module. Keep device operations and browser APIs in the host adapters. Python helpers, installer and service units remain at the root so existing launch commands and release paths stay valid. Build outputs in `build/` and the generated Pages files `docs/index.html` and `docs/PHOSPHOR.zip` are ignored by Git.
 
 ## Tests
 
-Run `make test-pi3` for a disposable Raspberry Pi OS Lite guest on your Mac. The [Pi 3B lab guide](lab/README.md) covers setup, test coverage and the serial log.
+Run `make test-pi3` for a Pi 3B guest or `make test-zero2w` for a 512 MiB Zero 2 W approximation. The [offline Pi lab guide](lab/README.md) covers setup, measurements and limitations.
 
 From the source checkout, run `make test` with a C++17 compiler, Make and Python 3.9+. Run `make calendar` and `make photos` first to include both optional suites. Tests cover rendering, navigation, preferences, simulated wake, weather, health reporting and installer behavior. Installer tests simulate the Pi’s package manager and services.
 

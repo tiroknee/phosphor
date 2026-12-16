@@ -53,12 +53,15 @@ previews: build/test
 	sips -s format png build/forecast.ppm --out docs/previews/weather.png
 	sips -s format png build/page-3.ppm --out docs/previews/today.png
 
-.PHONY: lab-setup test-pi3
+.PHONY: lab-setup test-pi3 test-zero2w
 lab-setup:
 	python3 -B lab/pi3.py setup
 
 test-pi3:
 	python3 -B lab/pi3.py test
+
+test-zero2w:
+	python3 -B lab/pi3.py test --profile zero2w
 
 .PHONY: test-web-controller
 test-web-controller:

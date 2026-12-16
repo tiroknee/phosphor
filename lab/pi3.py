@@ -1,4 +1,4 @@
-"""Run a disposable Raspberry Pi 3B guest from a pinned Pi OS Lite image."""
+"""Run a disposable Raspberry Pi guest from a pinned Pi OS Lite image."""
 import argparse
 import fcntl
 import gzip
@@ -19,10 +19,11 @@ URL = ("https://downloads.raspberrypi.com/raspios_lite_arm64/images/"
        "raspios_lite_arm64-2026-12-11/2026-12-11-raspios-trixie-arm64-lite.img.xz")
 SHA256 = "90ecad90745ae6eaaed5d3ae1641496ad076d77a9117a752ed98afbbd6ad92d4"
 DISK = CACHE / "os.img"
-DTB = "bcm2710-rpi-3-b.dtb"
+BOARDS = {
+    "pi3": ("raspi3b", "bcm2710-rpi-3-b.dtb", "serial.log"),
+    "zero2w": ("raspi3ap", "bcm2710-rpi-zero-2-w.dtb", "zero2w.log"),
+}
 SIZE = 4 << 30
-PASS = "PHOSPHOR-PI3-PASS"
-FAIL = "PHOSPHOR-PI3-FAIL"
 
 
 def run(*args, **kwargs):
@@ -57,7 +58,7 @@ def setup():
     print("Verified Pi OS Lite arm64 base", flush=True)
 
 
-def prepare(work):
+def prepare(work, dtb):
     # Never mount the guest filesystem on the host. Only edit the disposable clone.
     disk = work / "sd.img"
     if sys.platform == "darwin":
@@ -75,7 +76,7 @@ def prepare(work):
         stream.seek(474)
         stream.write(struct.pack("<I", SIZE//512-root))
     fat = f"sd.img@@{512*boot}"
-    run("mcopy", "-i", fat, "::kernel8.img", "::"+DTB, ".", cwd=work)
+    run("mcopy", "-i", fat, "::kernel8.img", "::"+dtb, ".", cwd=work)
     with gzip.open(work / "kernel8.img") as kernel, (work / "Image").open("wb") as out:
         shutil.copyfileobj(kernel, out)
     uart = "/soc/serial@7e201000"
@@ -83,10 +84,10 @@ def prepare(work):
                              ("/aliases", "serial0", uart),
                              ("/aliases", "serial1", "/soc/serial@7e215040"),
                              ("/soc/watchdog@7e100000", "status", "disabled")]:
-        run("fdtput", "-t", "s", work / DTB, node, key, value)
-    run("fdtput", "-d", work / DTB, uart, "skip-init")
+        run("fdtput", "-t", "s", work / dtb, node, key, value)
+    run("fdtput", "-d", work / dtb, uart, "skip-init")
     with tarfile.open(work / "source.tar", "w") as tar:
-        for name in ("Makefile", "VERSION", "requirements-calendar.in",
+        for name in ("Makefile", "VERSION", "lab/clock.cpp", "requirements-calendar.in",
                      "phosphor.service", "phosphor-health.service", "phosphor-health.timer",
                      "install.py", "agenda.py", "photos.py", "health.py", "weather.py",
                      *sorted(p.relative_to(ROOT) for folder in ("src/core", "src/native", "tests")
@@ -98,21 +99,23 @@ def prepare(work):
     run("mcopy", "-i", fat, ROOT / "lab/guest.sh", "source.tar", "::", cwd=work)
 
 
-def boot(work):
+def boot(work, profile):
+    machine, dtb, logfile = BOARDS[profile]
+    marker = "PHOSPHOR-" + profile.upper()
     cmdline = (
         "console=ttyAMA0,115200 root=/dev/mmcblk0p2 rootfstype=ext4 rw rootwait "
-        "8250.nr_uarts=0 phosphor.lab=pi3 systemd.show_status=1 "
+        f"8250.nr_uarts=0 phosphor.lab={profile} systemd.show_status=1 "
         "systemd.mask=rpi-resize.service systemd.mask=dev-zram0.swap "
         "systemd.mask=NetworkManager-wait-online.service "
         "systemd.mask=systemd-networkd-wait-online.service "
         "systemd.run=\"/bin/bash /boot/firmware/guest.sh\" "
         "systemd.unit=kernel-command-line.target")
-    command = ["qemu-system-aarch64", "-M", "raspi3b", "-kernel", "Image", "-dtb", DTB,
+    command = ["qemu-system-aarch64", "-M", machine, "-kernel", "Image", "-dtb", dtb,
                "-drive", "file=sd.img,if=sd,format=raw", "-display", "none",
                "-serial", "stdio", "-monitor", "none", "-net", "none", "-no-reboot",
                "-append", cmdline]
-    log = CACHE / "serial.log"
-    print(f"Booting Pi 3B. Serial output: {log}", flush=True)
+    log = CACHE / logfile
+    print(f"Booting {profile} via {machine}. Serial output: {log}", flush=True)
     with log.open("wb") as output, subprocess.Popen(command, cwd=work, stdin=subprocess.DEVNULL,
             stdout=output, stderr=subprocess.STDOUT) as process:
         try:
@@ -131,13 +134,13 @@ def boot(work):
                         time.sleep(0.25)
                         continue
                     text = line.decode(errors="replace").strip()
-                    if text == "PHOSPHOR-PI3-START":
+                    if text == marker + "-START":
                         showing = True
                     if showing:
                         print(text, flush=True)
-                    if showing and text == PASS:
+                    if showing and text == marker + "-PASS":
                         return
-                    if FAIL in text or "Kernel panic" in text:
+                    if marker + "-FAIL" in text or "Kernel panic" in text:
                         break
             raise RuntimeError(f"Guest tests failed or timed out. Inspect {log}")
         finally:
@@ -153,6 +156,7 @@ def boot(work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["setup", "test"])
+    parser.add_argument("--profile", choices=BOARDS, default="pi3")
     args = parser.parse_args()
     for tool in ("qemu-system-aarch64", "mcopy", "fdtput", "xz", "curl"):
         if not shutil.which(tool):
@@ -164,8 +168,8 @@ def main():
         setup()
         if args.action == "test":
             with tempfile.TemporaryDirectory(dir=CACHE) as work:
-                prepare(Path(work))
-                boot(Path(work))
+                prepare(Path(work), BOARDS[args.profile][1])
+                boot(Path(work), args.profile)
 
 
 if __name__ == "__main__":
